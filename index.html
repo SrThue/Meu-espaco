@@ -3669,9 +3669,33 @@ function setCode(c){try{c?localStorage.setItem(CODEKEY,c):localStorage.removeIte
 function newCode(){const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",b=new Uint8Array(20);crypto.getRandomValues(b);let s="";for(let i=0;i<20;i++){s+=A[b[i]%A.length];if(i%5===4&&i<19)s+="-"}return s}
 function normCode(c){return String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(.{5})(?=.)/g,"$1-")}
 async function rpc(fn,body){const r=await fetch(SB_URL+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});if(!r.ok)throw new Error("sync "+r.status);return r.json()}
+// Criptografia de ponta a ponta: o servidor guarda só um identificador derivado do código e o dado cifrado.
+// O código nunca sai do aparelho; a chave AES-GCM sai dele por PBKDF2 (Web Crypto, sem biblioteca).
+const ENC="enc1:",LEGACY_TS=9007199254740000,TE=new TextEncoder(),KEYS={};
+const b64=u=>{let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function codeKeys(code){const c=normCode(code);if(KEYS[c])return KEYS[c];
+  const h=new Uint8Array(await crypto.subtle.digest("SHA-256",TE.encode("meu-espaco:id:"+c)));
+  const id="v2-"+[...h].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const base=await crypto.subtle.importKey("raw",TE.encode(c),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:TE.encode("meu-espaco:key:v2"),iterations:210000},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+  return KEYS[c]={id,key}}
+async function seal(k,txt){const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:TE.encode(k.id)},k.key,TE.encode(txt)));return ENC+b64(iv)+":"+b64(ct)}
+async function unseal(k,s){if(typeof s!=="string"||!s.startsWith(ENC))throw new Error("formato de sync desconhecido");const p=s.slice(ENC.length).split(":");
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(p[0]),additionalData:TE.encode(k.id)},k.key,unb64(p[1])))}
+// Versão antiga gravava em texto puro com o código como chave: lê uma vez, regrava cifrado e trava a chave antiga
+// (data vazia com carimbo máximo, que o servidor não deixa sobrescrever).
+async function migrateLegacy(code,k,cur){const flag=LSKEY+"-legacyok";try{if(localStorage.getItem(flag)===k.id)return cur}catch(e){}
+  const rows=await rpc("me_sync_get",{p_code:code}),r=rows&&rows[0];let out=cur;
+  if(r&&r.data){const ts=+r.updated_at;if(!cur||ts>cur.updatedAt){await rpc("me_sync_put",{p_code:k.id,p_data:await seal(k,r.data),p_ts:ts});out={data:r.data,updatedAt:ts}}}
+  if(r&&(r.data||+r.updated_at<LEGACY_TS))await rpc("me_sync_put",{p_code:code,p_data:"",p_ts:LEGACY_TS});
+  try{localStorage.setItem(flag,k.id)}catch(e){}return out}
 function supaDoc(code){return {
-  async get(){const rows=await rpc("me_sync_get",{p_code:code});const r=rows&&rows[0];return {exists:!!r,data:()=>r?{data:r.data,updatedAt:+r.updated_at}:null}},
-  async set(o){await rpc("me_sync_put",{p_code:code,p_data:o.data,p_ts:+o.updatedAt||Date.now()});lastSync=Date.now();try{localStorage.setItem(LSKEY+"-lastsync",String(lastSync))}catch(e){}}}}
+  async get(){const k=await codeKeys(code);const rows=await rpc("me_sync_get",{p_code:k.id});const r=rows&&rows[0];
+    let cur=r&&r.data?{data:await unseal(k,r.data),updatedAt:+r.updated_at}:null;cur=await migrateLegacy(code,k,cur);
+    return {exists:!!cur,data:()=>cur}},
+  async set(o){const k=await codeKeys(code);await rpc("me_sync_put",{p_code:k.id,p_data:await seal(k,o.data),p_ts:+o.updatedAt||Date.now()});lastSync=Date.now();try{localStorage.setItem(LSKEY+"-lastsync",String(lastSync))}catch(e){}}}}
 let lastSync=0;try{lastSync=+localStorage.getItem(LSKEY+"-lastsync")||0}catch(e){}
 
 if(NOCLAUDE){
@@ -3699,7 +3723,8 @@ if(NOCLAUDE){
     else t=docRef?"Sincronizado entre aparelhos":"Salvo neste aparelho · toque para sincronizar";
     document.querySelectorAll(".netchip,#sync").forEach(el=>{el.textContent=t;el.dataset.st=st;el.title="Sincronizar aparelhos e preparar para usar offline"})};
   // código vindo pelo link ou QR do outro aparelho
-  try{const u=new URL(location.href),c=u.searchParams.get("sync");if(c&&normCode(c).length>=23){setCode(normCode(c));u.searchParams.delete("sync");history.replaceState(null,"",u.pathname+u.search+u.hash);setTimeout(()=>openSync("Aparelho conectado pelo link. Seus dados vão aparecer aqui em instantes."),400)}}catch(e){}
+  // o código vem no fragmento (#sync=), que o navegador não envia ao servidor; ?sync= fica aceito para links antigos
+  try{const u=new URL(location.href),hp=new URLSearchParams(u.hash.slice(1)),c=hp.get("sync")||u.searchParams.get("sync");if(c&&normCode(c).length>=23){setCode(normCode(c));pendingSync=false;S._ts=0;u.searchParams.delete("sync");hp.delete("sync");const h=hp.toString();history.replaceState(null,"",u.pathname+u.search+(h?"#"+h:""));setTimeout(()=>openSync("Aparelho conectado pelo link. Seus dados vão aparecer aqui em instantes."),400)}}catch(e){}
   connectDb();
   // aplicativo offline (service worker)
   if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){navigator.serviceWorker.register("sw.js").then(r=>{swReady=true;if(syncOpen)renderSync();r.addEventListener("updatefound",()=>{const w=r.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)showUpdate()})})}).catch(()=>{})}
@@ -3713,7 +3738,7 @@ document.addEventListener("click",e=>{if(e.target.closest("[data-updnow]"))locat
 let syncOpen=false,syncMsg="",syncErr=false,offCheck=null;
 function openSync(m){syncOpen=true;syncMsg=m||"";syncErr=false;renderSync();checkOffline()}
 function closeSync(){syncOpen=false;const b=document.getElementById("syncdlg");if(b)b.hidden=true}
-function syncLink(code){return location.origin+location.pathname+"?sync="+encodeURIComponent(code)}
+function syncLink(code){return location.origin+location.pathname+"#sync="+encodeURIComponent(code)}
 function backupText(){return JSON.stringify({app:"meu-espaco",v:1,em:new Date().toISOString(),S})}
 async function checkOffline(){
   const r={sw:false,pdf:Object.keys(PDFM).length,semana:[],uso:null};
