@@ -3657,76 +3657,20 @@ async function connectDb(){
 @media (min-width:861px){.updbar{bottom:24px}}
 .rail-foot .btn{justify-content:center}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-// ================= APP INSTALADO: sincronização sem login, backup e uso offline =================
+// ================= Aparelhos, backup e uso offline =================
+// O Meu Espaço no Claude é a casa principal: os dados ficam na conta Claude (só você vê) e aparecem em
+// qualquer aparelho em que você entrar. O app instalado guarda só no aparelho e funciona sem internet;
+// os dois trocam dados por backup. Nenhum servidor de terceiros guarda o seu progresso.
 (function(){
 const NOCLAUDE=!(window.claude&&window.claude.use);
-const SB_URL="https://podydkfasefoslsczbcu.supabase.co/rest/v1/rpc/",SB_KEY="sb_publishable_gEYhFyKvt3aBDbeHICAZ-w_9XmZOVTw";
-const CODEKEY=LSKEY+"-synccode";
-function getCode(){try{return localStorage.getItem(CODEKEY)||""}catch(e){return ""}}
-function setCode(c){try{c?localStorage.setItem(CODEKEY,c):localStorage.removeItem(CODEKEY)}catch(e){}}
-function newCode(){const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",b=new Uint8Array(20);crypto.getRandomValues(b);let s="";for(let i=0;i<20;i++){s+=A[b[i]%A.length];if(i%5===4&&i<19)s+="-"}return s}
-function normCode(c){return String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(.{5})(?=.)/g,"$1-")}
-async function rpc(fn,body){const r=await fetch(SB_URL+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});if(!r.ok)throw new Error("sync "+r.status);return r.json()}
-// Criptografia de ponta a ponta: o servidor guarda só um identificador derivado do código e o dado cifrado.
-// O código nunca sai do aparelho; a chave AES-GCM sai dele por PBKDF2 (Web Crypto, sem biblioteca).
-const ENC="enc1:",LEGACY_TS=9007199254740000,TE=new TextEncoder(),KEYS={};
-const b64=u=>{let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
-const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function codeKeys(code){const c=normCode(code);if(KEYS[c])return KEYS[c];
-  const h=new Uint8Array(await crypto.subtle.digest("SHA-256",TE.encode("meu-espaco:id:"+c)));
-  const id="v2-"+[...h].map(b=>b.toString(16).padStart(2,"0")).join("");
-  const base=await crypto.subtle.importKey("raw",TE.encode(c),"PBKDF2",false,["deriveKey"]);
-  const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:TE.encode("meu-espaco:key:v2"),iterations:210000},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
-  return KEYS[c]={id,key}}
-async function seal(k,txt){const iv=crypto.getRandomValues(new Uint8Array(12));
-  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:TE.encode(k.id)},k.key,TE.encode(txt)));return ENC+b64(iv)+":"+b64(ct)}
-async function unseal(k,s){if(typeof s!=="string"||!s.startsWith(ENC))throw new Error("formato de sync desconhecido");const p=s.slice(ENC.length).split(":");
-  return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(p[0]),additionalData:TE.encode(k.id)},k.key,unb64(p[1])))}
-// Versão antiga gravava em texto puro com o código como chave: lê uma vez, regrava cifrado e trava a chave antiga
-// (data vazia com carimbo máximo, que o servidor não deixa sobrescrever).
-async function migrateLegacy(code,k,cur){const flag=LSKEY+"-legacyok";try{if(localStorage.getItem(flag)===k.id)return cur}catch(e){}
-  const rows=await rpc("me_sync_get",{p_code:code}),r=rows&&rows[0];let out=cur;
-  if(r&&r.data){const ts=+r.updated_at;if(!cur||ts>cur.updatedAt){await rpc("me_sync_put",{p_code:k.id,p_data:await seal(k,r.data),p_ts:ts});out={data:r.data,updatedAt:ts}}}
-  if(r&&(r.data||+r.updated_at<LEGACY_TS))await rpc("me_sync_put",{p_code:code,p_data:"",p_ts:LEGACY_TS});
-  try{localStorage.setItem(flag,k.id)}catch(e){}return out}
-function supaDoc(code){return {
-  async get(){const k=await codeKeys(code);const rows=await rpc("me_sync_get",{p_code:k.id});const r=rows&&rows[0];
-    let cur=r&&r.data?{data:await unseal(k,r.data),updatedAt:+r.updated_at}:null;cur=await migrateLegacy(code,k,cur);
-    return {exists:!!cur,data:()=>cur}},
-  async set(o){const k=await codeKeys(code);await rpc("me_sync_put",{p_code:k.id,p_data:await seal(k,o.data),p_ts:+o.updatedAt||Date.now()});lastSync=Date.now();try{localStorage.setItem(LSKEY+"-lastsync",String(lastSync))}catch(e){}}}}
-let lastSync=0;try{lastSync=+localStorage.getItem(LSKEY+"-lastsync")||0}catch(e){}
+const CASA="https://claude.ai/artifact/5Gb9TtYpTZtWtQSzq6J7Ah";
 
 if(NOCLAUDE){
-  // liga a sincronização pelo código; alterações offline mais novas vencem e são enviadas
-  connectDb=async function(){
-    const code=getCode();if(!code||docRef||dbBusy||navigator.onLine===false)return;dbBusy=true;
-    try{const ref=supaDoc(code);const snap=await ref.get();docRef=ref;const rd=snap.exists&&snap.data();
-      if(rd&&rd.data){if(pendingSync&&S._ts&&S._ts>rd.updatedAt)await pushRemote();
-        else if(!S._ts||rd.updatedAt>S._ts){load(JSON.parse(rd.data));S._ts=rd.updatedAt;pendingSync=false;lsWrite();renderAll();lastSync=Date.now()}
-        else{lastSync=Date.now()}}
-      else await pushRemote();
-      try{localStorage.setItem(LSKEY+"-lastsync",String(lastSync))}catch(e){}
-    }catch(e){docRef=null}finally{dbBusy=false;netStatus();if(syncOpen)renderSync()}};
-  // traz as marcações feitas no outro aparelho quando o app volta para a tela
-  async function pull(){if(!docRef||dbBusy||navigator.onLine===false)return;if(pendingSync){await pushRemote();return}
-    dbBusy=true;try{const snap=await docRef.get();const rd=snap.exists&&snap.data();if(rd&&rd.data&&rd.updatedAt>(S._ts||0)){const tab=curTab;load(JSON.parse(rd.data));S._ts=rd.updatedAt;lsWrite();renderAll();showTab(tab)}lastSync=Date.now();try{localStorage.setItem(LSKEY+"-lastsync",String(lastSync))}catch(e){}}catch(e){}finally{dbBusy=false;netStatus()}}
-  window.__pull=pull;
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(docRef)pull();else connectDb()}});
-  setInterval(()=>{if(document.visibilityState==="visible"&&docRef)pull()},60000);
-  netStatus=function(busy){const off=navigator.onLine===false,code=getCode();let st="ok",t;
-    if(busy){st="pend";t=busy}
-    else if(off){st="off";t=code?"Offline · salvo no aparelho, sincroniza ao voltar":"Offline · salvo neste aparelho"}
-    else if(code&&!docRef){st="pend";t="Conectando à sincronização…"}
-    else if(docRef&&pendingSync){st="pend";t="Alterações aguardando envio"}
-    else t=docRef?"Sincronizado entre aparelhos":"Salvo neste aparelho · toque para sincronizar";
-    document.querySelectorAll(".netchip,#sync").forEach(el=>{el.textContent=t;el.dataset.st=st;el.title="Sincronizar aparelhos e preparar para usar offline"})};
-  // código vindo pelo link ou QR do outro aparelho
-  // o código vem no fragmento (#sync=), que o navegador não envia ao servidor; ?sync= fica aceito para links antigos
-  try{const u=new URL(location.href),hp=new URLSearchParams(u.hash.slice(1)),c=hp.get("sync")||u.searchParams.get("sync");if(c&&normCode(c).length>=23){setCode(normCode(c));pendingSync=false;S._ts=0;u.searchParams.delete("sync");hp.delete("sync");const h=hp.toString();history.replaceState(null,"",u.pathname+u.search+(h?"#"+h:""));setTimeout(()=>openSync("Aparelho conectado pelo link. Seus dados vão aparecer aqui em instantes."),400)}}catch(e){}
-  connectDb();
-  // aplicativo offline (service worker)
+  connectDb=async function(){};
+  netStatus=function(busy){const off=navigator.onLine===false;let st="ok",t;
+    if(busy){st="pend";t=busy}else if(off){st="off";t="Offline · salvo neste aparelho"}else t="Salvo neste aparelho";
+    document.querySelectorAll(".netchip,#sync").forEach(el=>{el.textContent=t;el.dataset.st=st;el.title="Aparelhos, backup e uso offline"})};
   if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){navigator.serviceWorker.register("sw.js").then(r=>{swReady=true;if(syncOpen)renderSync();r.addEventListener("updatefound",()=>{const w=r.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)showUpdate()})})}).catch(()=>{})}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 }
@@ -3734,11 +3678,10 @@ let swReady=false;
 function showUpdate(){if(document.getElementById("updbar"))return;const d=document.createElement("div");d.id="updbar";d.className="updbar";d.innerHTML=`<span>Nova versão do app disponível.</span><button type="button" class="btn accent small" data-updnow>Atualizar</button>`;document.body.appendChild(d)}
 document.addEventListener("click",e=>{if(e.target.closest("[data-updnow]"))location.reload()});
 
-// ---- tela de sincronizar, backup e offline ----
+// ---- tela de aparelhos, backup e offline ----
 let syncOpen=false,syncMsg="",syncErr=false,offCheck=null;
 function openSync(m){syncOpen=true;syncMsg=m||"";syncErr=false;renderSync();checkOffline()}
 function closeSync(){syncOpen=false;const b=document.getElementById("syncdlg");if(b)b.hidden=true}
-function syncLink(code){return location.origin+location.pathname+"#sync="+encodeURIComponent(code)}
 function backupText(){return JSON.stringify({app:"meu-espaco",v:1,em:new Date().toISOString(),S})}
 async function checkOffline(){
   const r={sw:false,pdf:Object.keys(PDFM).length,semana:[],uso:null};
@@ -3750,60 +3693,48 @@ function mb(n){return (n/1048576).toFixed(n>1e8?0:1).replace(".",",")+" MB"}
 function renderSync(){
   let box=document.getElementById("syncdlg");if(!box){box=document.createElement("div");box.id="syncdlg";box.className="syncdlg";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","synch");document.body.appendChild(box)}
   box.hidden=!syncOpen;if(!syncOpen)return;
-  const code=getCode(),o=offCheck;
-  let syncPart;
-  if(!NOCLAUDE)syncPart=`<div class="stack"><h3>Levar seus dados para o app</h3><p class="hint">Esta página do Claude não consegue sincronizar com o app instalado. Copie o backup abaixo e cole no app, em Sincronizar › Restaurar backup. Faça isso uma vez.</p><div class="row"><button type="button" class="btn accent" data-bkcopy>Copiar meus dados</button><span class="muted" id="bkmsg" style="font-size:.85rem"></span></div><textarea id="bktxt" readonly rows="3" style="min-height:70px;font-family:var(--f-mono);font-size:.72rem" aria-label="Backup dos seus dados"></textarea></div>`;
-  else if(!code)syncPart=`<div class="stack"><h3>Sincronizar computador e celular</h3><p class="hint">Sem login: um código liga os seus aparelhos. Crie o código no aparelho que já tem seus dados e abra o link ou o QR no outro.</p>
-    <div class="row"><button type="button" class="btn accent" data-synccreate>Criar código de sincronização</button></div>
-    <form class="evform" id="syncjoin"><label for="syncin" style="flex:1;min-width:220px">Já tenho um código<input type="text" id="syncin" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" style="width:100%;font-family:var(--f-mono)"></label><button class="btn small" type="submit">Conectar este aparelho</button></form>
-    <p class="hint">Ao conectar, este aparelho recebe os dados que estão no código. O que existir só aqui é substituído se for mais antigo.</p></div>`;
-  else syncPart=`<div class="stack"><h3>Sincronizar computador e celular</h3>
-    <div class="syncrow"><div class="stack" style="gap:6px;min-width:0;flex:1"><span class="label">Seu código</span><b class="mono synccode">${esc(code)}</b>
-      <span class="muted" style="font-size:.85rem">${docRef?`Sincronizado${lastSync?` · última vez às ${new Date(lastSync).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:""}`:navigator.onLine===false?"Sem internet agora. Sincroniza quando voltar.":"Conectando…"}</span>
-      <div class="row" style="gap:6px"><button type="button" class="btn accent small" data-syncnow>Sincronizar agora</button><button type="button" class="btn ghost small" data-synccopy>Copiar link para o outro aparelho</button></div></div>
-      <div id="syncqr" class="syncqr" aria-label="QR code para abrir no celular"></div></div>
-    <p class="hint">No celular, aponte a câmera para o QR ou abra o link copiado. Guarde o código: quem tiver ele vê os seus dados.</p>
-    <details><summary style="cursor:pointer;font-size:.88rem;color:var(--muted)">Desconectar este aparelho</summary><div class="row" style="margin-top:8px"><button type="button" class="btn ghost small" data-syncoff>Desconectar</button><span class="hint">Os dados continuam neste aparelho; só param de sincronizar.</span></div></details></div>`;
+  const o=offCheck;
+  const casa=NOCLAUDE
+    ?`<div class="stack"><h3>Seus dados em todos os aparelhos</h3><p class="hint">Este app guarda tudo só neste aparelho. Para ter o mesmo progresso no computador e no celular, use o Meu Espaço no Claude: ele salva na sua conta, protegida pelo seu login.</p>
+      <div class="row" style="gap:6px"><a class="btn accent" href="${CASA}" target="_blank" rel="noopener">Abrir o Meu Espaço no Claude ↗</a></div>
+      <p class="hint">Para levar o que está aqui, use Backup › Baixar backup e, lá, Restaurar de arquivo.</p></div>`
+    :`<div class="stack"><h3>Seus dados em todos os aparelhos</h3><p class="hint">Tudo o que você marca aqui fica salvo na sua conta Claude, visível só para você, e aparece em qualquer aparelho em que você entrar. ${docRef?"Conta conectada.":"Conectando à sua conta…"}</p></div>`;
   const off=NOCLAUDE?`<div class="stack"><h3>Pronto para usar sem internet</h3>
     <ul class="offlist">
       <li class="${o&&o.sw?"ok":""}"><b>App salvo no aparelho</b><span>${o&&o.sw?"Abre mesmo sem internet.":"Abra o app uma vez com internet e recarregue."}</span></li>
       <li class="${o&&o.pdf?"ok":""}"><b>${o?o.pdf:0} PDFs guardados aqui</b><span>${o&&o.uso&&o.uso.usage?`${mb(o.uso.usage)} usados${o.uso.quota?` de ${mb(o.uso.quota)} disponíveis`:""}`:"Conecte a pasta PRF-Offline em Material."}</span></li>
       ${o&&o.semana.length?`<li class="${o.semana.every(x=>x.ok)?"ok":""}"><b>Aulas desta semana: ${o.semana.filter(x=>x.ok).length} de ${o.semana.length} no aparelho</b><span>${o.semana.filter(x=>!x.ok).map(x=>esc(x.c)+" · Aula "+esc(x.n)).join("; ")||"Tudo certo para sair."}</span></li>`:""}
-      <li class="${S._ts&&(!getCode()||!pendingSync)?"ok":""}"><b>Progresso</b><span>${getCode()?(pendingSync?"Há marcações para enviar; abra com internet antes de trocar de aparelho.":"Igual nos aparelhos."):"Salvo só neste aparelho."}</span></li>
     </ul>
     <div class="row" style="gap:6px"><button type="button" class="btn ghost small" data-tab="material" data-syncclose>Conectar PDFs</button><button type="button" class="btn ghost small" data-offcheck>Verificar de novo</button></div></div>`:"";
-  const bk=NOCLAUDE?`<details class="stack"><summary style="cursor:pointer;font-weight:650">Backup</summary><div class="stack" style="margin-top:10px">
-    <div class="row" style="gap:6px"><button type="button" class="btn ghost small" data-bkfile>Baixar backup</button><label class="btn ghost small">Restaurar de arquivo<input type="file" accept=".json,application/json,text/plain" hidden data-bkload></label></div>
-    <form class="stack" id="bkform" style="gap:6px"><label for="bkpaste" class="hint">Ou cole aqui o backup copiado na página do Claude</label><textarea id="bkpaste" rows="3" style="min-height:70px;font-family:var(--f-mono);font-size:.72rem"></textarea><div><button class="btn small" type="submit">Restaurar backup colado</button></div></form></div></details>`:"";
-  box.innerHTML=`<div class="syncin"><div class="row" style="justify-content:space-between"><h2 id="synch">Aparelhos e offline</h2><button type="button" class="btn ghost small" data-syncclose aria-label="Fechar">Fechar</button></div>
+  const bk=`<details class="stack"${NOCLAUDE?"":" open"}><summary style="cursor:pointer;font-weight:650">Backup</summary><div class="stack" style="margin-top:10px">
+    <p class="hint">O backup é um arquivo com todo o seu progresso, sem os PDFs. Guarde-o só em lugar seu: quem tiver o arquivo vê os seus dados.</p>
+    <div class="row" style="gap:6px">${NOCLAUDE?`<button type="button" class="btn ghost small" data-bkfile>Baixar backup</button>`:`<button type="button" class="btn ghost small" data-bkcopy>Copiar meus dados</button>`}<label class="btn ghost small">Restaurar de arquivo<input type="file" accept=".json,application/json,text/plain" hidden data-bkload></label><span class="muted" id="bkmsg" style="font-size:.85rem"></span></div>
+    ${NOCLAUDE?"":`<textarea id="bktxt" readonly rows="3" style="min-height:70px;font-family:var(--f-mono);font-size:.72rem" aria-label="Backup dos seus dados"></textarea>`}
+    <form class="stack" id="bkform" style="gap:6px"><label for="bkpaste" class="hint">Ou cole aqui um backup copiado</label><textarea id="bkpaste" rows="3" style="min-height:70px;font-family:var(--f-mono);font-size:.72rem"></textarea><div><button class="btn small" type="submit">Restaurar backup colado</button></div></form>
+    <p class="hint">Restaurar substitui o progresso deste lugar pelo do backup.</p></div></details>`;
+  box.innerHTML=`<div class="syncin"><div class="row" style="justify-content:space-between"><h2 id="synch">${NOCLAUDE?"Aparelhos e offline":"Seus dados"}</h2><button type="button" class="btn ghost small" data-syncclose aria-label="Fechar">Fechar</button></div>
     ${syncMsg?`<p class="${syncErr?"err":"status st-ok"}" role="status" style="align-self:flex-start;white-space:normal">${esc(syncMsg)}</p>`:""}
-    ${syncPart}${off}${bk}</div>`;
-  if(!NOCLAUDE){const t=document.getElementById("bktxt");if(t)t.value=backupText()}
-  if(code&&NOCLAUDE){const q=document.getElementById("syncqr");if(q&&window.QRCode){try{new QRCode(q,{text:syncLink(code),width:148,height:148,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}else if(q)q.innerHTML=`<span class="hint">O QR aparece com internet.</span>`}
+    ${casa}${off}${bk}</div>`;
+  const t=document.getElementById("bktxt");if(t)t.value=backupText();
 }
-function restore(txt){try{const o=JSON.parse(txt);const st=o&&o.app==="meu-espaco"?o.S:o;if(!st||typeof st!=="object"||!st.cfg)throw 0;load(st);S._ts=Date.now();save();renderAll();showTab("hub");syncMsg="Backup restaurado.";syncErr=false}catch(e){syncMsg="Não reconheci esse backup. Copie de novo o texto inteiro.";syncErr=true}renderSync()}
+function restore(txt){try{const o=JSON.parse(txt);const st=o&&o.app==="meu-espaco"?o.S:o;if(!st||typeof st!=="object"||!st.cfg)throw 0;load(st);S._ts=Date.now();save();renderAll();showTab("hub");syncMsg="Backup restaurado.";syncErr=false}catch(e){syncMsg="Não reconheci esse backup. Use o arquivo ou o texto inteiro.";syncErr=true}renderSync()}
 document.addEventListener("click",e=>{const b=e.target.closest("button, .netchip, #sync");if(!b)return;const d=b.dataset||{};
   if(b.matches(".netchip,#sync")||d.syncopen!==undefined){openSync();return}
   if(d.syncclose!==undefined){closeSync();return}
-  if(d.synccreate!==undefined){setCode(newCode());docRef=null;pendingSync=true;connectDb().then(()=>{syncMsg="Código criado. Agora abra o link ou o QR no outro aparelho.";renderSync()});renderSync();return}
-  if(d.syncnow!==undefined){if(!docRef){connectDb();return}(pendingSync?pushRemote():window.__pull()).then(()=>{syncMsg="Sincronizado.";syncErr=false;renderSync()});return}
-  if(d.synccopy!==undefined){const l=syncLink(getCode());navigator.clipboard.writeText(l).then(()=>{syncMsg="Link copiado. Envie para você mesmo e abra no outro aparelho.";syncErr=false;renderSync()},()=>{syncMsg=l;renderSync()});return}
-  if(d.syncoff!==undefined){setCode("");docRef=null;syncMsg="Este aparelho não sincroniza mais.";netStatus();renderSync();return}
   if(d.offcheck!==undefined){checkOffline();return}
-  if(d.bkcopy!==undefined){const t=document.getElementById("bktxt"),m=document.getElementById("bkmsg");navigator.clipboard.writeText(t.value).then(()=>{m.textContent="Copiado. Cole no app instalado."},()=>{t.focus();t.select();m.textContent="Texto selecionado: use Ctrl+C."});return}
+  if(d.bkcopy!==undefined){const t=document.getElementById("bktxt"),m=document.getElementById("bkmsg");const sel=()=>{t.focus();t.select();m.textContent="Texto selecionado: use Ctrl+C."};try{navigator.clipboard.writeText(t.value).then(()=>{m.textContent="Copiado. Cole no app instalado, em Backup."},sel)}catch(_){sel()}return}
   if(d.bkfile!==undefined){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([backupText()],{type:"application/json"}));a.download=`meu-espaco-backup-${iso(today())}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return}
 },true);
-document.addEventListener("submit",e=>{
-  if(e.target.id==="syncjoin"){e.preventDefault();const c=normCode(document.getElementById("syncin").value);if(c.length<23){syncMsg="O código tem 20 letras e números.";syncErr=true;renderSync();return}setCode(c);docRef=null;pendingSync=false;S._ts=0;syncMsg="Conectando…";syncErr=false;renderSync();connectDb().then(()=>{syncMsg=docRef?"Aparelho conectado. Seus dados chegaram.":"Não consegui conectar. Confira a internet e o código.";syncErr=!docRef;renderSync()});return}
-  if(e.target.id==="bkform"){e.preventDefault();restore(document.getElementById("bkpaste").value.trim())}});
+document.addEventListener("submit",e=>{if(e.target.id==="bkform"){e.preventDefault();restore(document.getElementById("bkpaste").value.trim())}});
 document.addEventListener("change",e=>{if(e.target.dataset&&e.target.dataset.bkload!==undefined){const f=e.target.files[0];if(f)f.text().then(restore)}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&syncOpen)closeSync()});
 window.openSync=openSync;
 
 // botão no menu lateral e no início
-const foot=document.querySelector(".rail-foot");if(foot&&!document.querySelector("[data-syncopen]")){const b=document.createElement("button");b.type="button";b.className="btn ghost small";b.dataset.syncopen="1";b.textContent=NOCLAUDE?"Aparelhos e offline":"Levar dados para o app";foot.insertBefore(b,document.getElementById("sync"))}
+const lab=NOCLAUDE?"Aparelhos e offline":"Seus dados e backup";
+const foot=document.querySelector(".rail-foot");if(foot&&!document.querySelector("[data-syncopen]")){const b=document.createElement("button");b.type="button";b.className="btn ghost small";b.dataset.syncopen="1";b.textContent=lab;foot.insertBefore(b,document.getElementById("sync"))}
 const _rh=renderHub;renderHub=function(){_rh();const h=document.getElementById("tab-hub");if(!h||h.querySelector(".hubsync"))return;const w=h.querySelector(".hubwrap")||h;const d=document.createElement("div");d.className="hubsync";
-  d.innerHTML=NOCLAUDE?`<button type="button" class="btn ghost" data-syncopen>Aparelhos e offline</button>`:`<button type="button" class="btn ghost" data-syncopen>Levar meus dados para o app instalado</button>`;w.appendChild(d);netStatus()};
+  d.innerHTML=`<button type="button" class="btn ghost" data-syncopen>${lab}</button>`;w.appendChild(d);netStatus()};
 renderHub();
 
 // ---- pasta PRF-Offline: reconhece as subpastas por matéria ----
