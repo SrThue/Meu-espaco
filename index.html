@@ -3766,4 +3766,55 @@ netStatus();
 })();
 
 </script>
-</body></html>
+</body></html><script>
+// ================= EDU: plano PRF de 8 semanas (pré-edital) =================
+// Legislação de Trânsito (30 de 120 itens) primeiro, Português pelo Passo Estratégico em revisão.
+// Ticar uma aula aqui marca a mesma aula em Material (S.mat). Os links levam à página de aulas do curso
+// no Estratégia, onde o PDF é baixado com o login do aluno.
+(function(){
+const EC=id=>`https://www.estrategiaconcursos.com.br/app/dashboard/cursos/${id}/aulas`;
+const CUR={386282:"CTB",226203:"Trânsito e CONTRAN",226218:"Passo Português"};
+const ids=(a,b)=>{const r=[];for(let i=a;i<=b;i++)r.push(String(i));return r};
+const P=n=>"p"+n;
+const P8=[
+ {de:"2026-12-07",est:[...ids(3861010,3861013),P(3636723),P(3636724)],bx:[...ids(3861010,3861015),...[3636723,3636724,3636725,3636726].map(P)]},
+ {de:"2026-12-14",est:[...ids(3861014,3861017),P(3636725),P(3636726)],bx:[...ids(3861016,3861020),"3861039","3861040",P(3636728),P(3636729)]},
+ {de:"2026-12-21",est:[...ids(3861018,3861020),"3861039",P(3636728),P(3636729)],bx:["2081854","2081855","2221524","2081856","2081857","2081858",P(3636730),P(3636731)]},
+ {de:"2026-12-28",est:["2081854","2081855","2221524","2081856","2081857","2081858",P(3636730),P(3636731)],bx:[...ids(2081859,2081862),"2081871","2081872",P(3636733),P(3636734)]},
+ {de:"2027-01-04",est:[...ids(2081859,2081862),"2081871","2081872",P(3636733),P(3636734)],bx:[...ids(2081873,2081876),P(3636735),P(3636727)]},
+ {de:"2027-01-11",est:[...ids(2081873,2081876),P(3636735),P(3636727)],bx:[...ids(2081877,2081880),P(3636732)]},
+ {de:"2027-01-18",est:[...ids(2081877,2081880),P(3636732)],bx:["2081881","2081882","3847440","3720829",P(3636736)]},
+ {de:"2027-01-25",est:["2081881","2081882","3847440","3720829","3861040",P(3636736)],bx:[],extra:"Simulado completo de 120 itens no fim de semana: registre em Simulados."}
+];
+let p8Open=false;
+function courseOf(id){for(const c of MAT_CURSOS)if(c.rows.some(r=>r.id===id))return c;return null}
+function p8Week(){const t=iso(today());let w=-1;P8.forEach((x,i)=>{if(t>=x.de)w=i});return w}
+function p8Done(w){return P8[w].est.filter(id=>(S.mat||{})[id]).length}
+function aulaRow(id,mode){const r=rowById(id),c=courseOf(id);if(!r||!c)return "";const done=!!(S.mat||{})[id],has=!!PDFM[id];
+  const nome=`${esc(CUR[c.id]||c.nome)} · ${/^\d/.test(r.n)?"Aula "+esc(r.n):esc(r.n)}`;
+  if(mode==="bx")return `<li class="p8bx"><span class="p8st ${has?"ok":""}" aria-hidden="true"></span><div class="tinfo"><span class="tlab">${nome}</span><span class="ttxt">${esc(r.t)}</span></div><span class="muted" style="font-size:.8rem;white-space:nowrap">${has?"no aparelho":"falta baixar"}</span></li>`;
+  return `<div class="trow${done?" done":""}"><button type="button" class="tcheck" aria-pressed="${done}" aria-label="Marcar ${esc(nome)} como estudada" data-p8aula="${esc(id)}"></button><div class="tinfo" style="flex:1"><span class="tlab">${nome}</span><span class="ttxt">${esc(r.t)}</span></div>${has?`<button type="button" class="btn ghost small" data-pdfopen="${esc(id)}|1|9999">Abrir PDF</button>`:`<a class="btn ghost small" href="${EC(c.id)}" target="_blank" rel="noopener">Baixar ↗</a>`}</div>`}
+function bxLinks(list){const cs=[...new Set(list.map(id=>(courseOf(id)||{}).id).filter(Boolean))];return cs.map(id=>`<a class="btn ghost small" href="${EC(id)}" target="_blank" rel="noopener">${esc(CUR[id]||id)} no Estratégia ↗</a>`).join("")}
+function p8Panel(){const w=p8Week(),t=iso(today());
+  if(t>"2027-01-31")return `<div class="panel stack p8" style="margin-bottom:18px"><h3>Plano PRF de 8 semanas concluído</h3><p class="hint">Se o edital saiu, gere um plano novo a partir dele.</p></div>`;
+  const cur=w<0?0:w,wk=P8[cur],fim=fmt(addDays(parseISO(wk.de),6)),falta=wk.bx.filter(id=>!PDFM[id]).length;
+  const head=w<0?`Começa em ${fmt(parseISO(P8[0].de))}`:`Semana ${cur+1} de 8 · ${fmt(parseISO(wk.de))} a ${fim}`;
+  const visao=P8.map((x,i)=>{const n=x.est.length,d=p8Done(i);return `<tr${i===cur?' class="currow"':""}><td>Semana ${i+1}</td><td>${fmt(parseISO(x.de))}</td><td class="num">${d}/${n}</td><td><div class="bar ok" style="min-width:80px"><i style="width:${Math.round(d/n*100)}%"></i></div></td></tr>`}).join("");
+  return `<div class="panel stack p8" style="margin-bottom:18px">
+    <div class="section-title"><div><h2>Plano PRF · 8 semanas</h2><span class="muted" style="font-size:.88rem">${head} · Legislação de Trânsito primeiro (30 dos 120 itens)</span></div><span class="status ${p8Done(cur)===wk.est.length?"st-ok":"st-info"}">${p8Done(cur)} de ${wk.est.length} aulas</span></div>
+    <div class="stack" style="gap:0"><span class="label">Estudar nesta semana</span><div class="tlist">${wk.est.map(id=>aulaRow(id,"est")).join("")}</div>
+      ${wk.extra?`<p class="tipcard" style="margin:8px 0 0">${esc(wk.extra)}</p>`:""}
+      <p class="hint" style="margin-top:8px">Todos os dias: um bloco de questões das matérias já baixadas.</p></div>
+    ${wk.bx.length?`<div class="stack" style="gap:8px"><div class="section-title"><span class="label">Baixar nesta semana${cur===0?"":" (para a próxima)"}</span><span class="muted" style="font-size:.82rem">${falta?`${falta} de ${wk.bx.length} faltando`:"tudo no aparelho"}</span></div>
+      <ul class="p8list">${wk.bx.map(id=>aulaRow(id,"bx")).join("")}</ul>
+      <div class="row" style="gap:6px">${bxLinks(wk.bx)}</div>
+      <p class="hint">Entre no Estratégia, baixe os PDFs e salve em PRF-Offline: CTB em <b>codigo-de-transito</b> e Trânsito em <b>transito-contran</b>, com "aula-00", "aula-01"… no nome. No Passo Português, termine o nome com o número da aula entre colchetes, como <b>[3636723]</b>. Depois, em Material, use Conectar pasta.</p></div>`:""}
+    <details${p8Open?" open":""} data-p8det><summary style="cursor:pointer;font-weight:600;font-size:.9rem">Ver as 8 semanas</summary><div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>Semana</th><th>Início</th><th class="num">Aulas</th><th>Progresso</th></tr></thead><tbody>${visao}</tbody></table></div></details>
+  </div>`}
+const st=document.createElement("style");st.textContent=`.p8list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-md)}.p8bx{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:center;padding:8px 12px}.p8bx+.p8bx{border-top:1px solid var(--line)}.p8st{width:12px;height:12px;border-radius:50%;border:2px solid var(--warn)}.p8st.ok{border-color:var(--ok);background:var(--ok)}.p8 .trow .btn{align-self:center}`;document.head.appendChild(st);
+const _rh=renderHoje;renderHoje=function(){_rh();const box=document.getElementById("tab-hoje");if(!box)return;const old=box.querySelector(".p8");if(old)old.remove();const d=document.createElement("div");d.innerHTML=p8Panel();box.prepend(d.firstElementChild)};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-p8aula]");if(!b)return;const id=b.dataset.p8aula;S.mat=S.mat||{};if(S.mat[id])delete S.mat[id];else S.mat[id]=iso(today());save();renderHoje();renderMaterial()});
+document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("[data-p8det]"))p8Open=e.target.open},true);
+renderHoje();
+})();
+</script>
