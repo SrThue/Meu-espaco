@@ -3747,6 +3747,8 @@ const _pdc=pdfDirConnect;
 pdfDirConnect=async function(files){const list=[...files];
   const hits=[];let banco=null;
   list.forEach(f=>{const p=(f.webkitRelativePath||f.name).replace(/\\/g,"/").toLowerCase();if(/banco-questoes\.html$/.test(p))banco=f;
+    // o número da aula entre colchetes ([3861039].pdf) vale em qualquer pasta e vence o nome "aula-NN"
+    const idm=/\[(\d{6,8})\]\.pdf$/.exec(p),ri=idm&&rowById(idm[1]);if(ri){hits.push([ri.id,f]);return}
     const parts=p.split("/");const folder=parts[parts.length-2];if(FOLDER[folder]&&/\.pdf$/.test(p)){const r=rowFor(FOLDER[folder],parts[parts.length-1]);if(r)hits.push([r.id,f])}});
   if(!hits.length&&!banco)return _pdc(files);
   const msg=t=>{document.querySelectorAll(".pdfdirmsg").forEach(el=>el.textContent=t);const a=document.getElementById("pdfmsg");if(a)a.textContent=t};
