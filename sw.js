@@ -1,5 +1,5 @@
 // Meu Espaço · guarda o app no aparelho para abrir sem internet
-const V="meu-espaco-v3";
+const V="meu-espaco-v4";
 const CORE=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png"];
 const CDN=["https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js","https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js","https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap"];
 self.addEventListener("install",e=>{e.waitUntil((async()=>{const c=await caches.open(V);await c.addAll(CORE);await Promise.all(CDN.map(u=>fetch(u,{mode:"no-cors"}).then(r=>c.put(u,r)).catch(()=>{})));self.skipWaiting()})())});
