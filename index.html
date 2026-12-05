@@ -2119,6 +2119,7 @@ function renderFin(){renderFinGeral();renderLanc("out");renderLanc("in");renderF
 // ================= CAIXAS: casal, reserva e compromissos =================
 const META_TIPOS=["Viagem","Casa","Carro","Casamento / festa","Emergência","Estudos","Compra","Lazer","Outro"];
 const META_MODOS={prazo:"Juntar um valor até uma data",mensal:"Guardar um valor todo mês",livre:"Juntar um valor, sem prazo"};
+const CASAL_IN_CATS=["Presente","Reembolso","Venda","Rendimento","Outros"];
 const CASAL_CATS=["Mercado","Casa","Contas","Restaurante","Lazer","Viagem","Presentes","Transporte","Outros"];
 const COMP_SUG=[["IPVA","Transporte"],["IPTU","Moradia"],["Seguro do carro","Transporte"],["Material e matrícula","Educação"],["Presentes de fim de ano","Compras"],["Revisão do carro","Transporte"],["Anuidade do cartão","Contas"],["Viagem de férias","Lazer"]];
 const IC={casal:'<path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM15.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M3 20c.4-3.3 2.6-5.5 5.5-5.5 1.5 0 2.7.5 3.5 1.4.8-.9 2-1.4 3.5-1.4 2.9 0 5.1 2.2 5.5 5.5"/>',
@@ -2145,9 +2146,9 @@ function casalEu(){try{return localStorage.getItem(LSKEY+"-casal-eu")||""}catch(
 function setCasalEu(k){try{localStorage.setItem(LSKEY+"-casal-eu",k)}catch(e){}}
 function cn(k){const n=CS().nomes;return (k==="b"?n.b:n.a)||(k==="b"?"Pessoa 2":"Pessoa 1")}
 function casalSave(){save();if(window.CASAL_SYNC)window.CASAL_SYNC.push()}
-function casalSaldo(){return CS().lanc.reduce((a,x)=>a+(x.tipo==="dep"?x.valor:x.tipo==="ret"||(x.tipo==="gasto"&&x.pag!=="bolso")?-x.valor:0),0)}
-function casalMes(m){const L=CS().lanc.filter(x=>ym(x.date)===m);const r={a:{dep:0,bolso:0},b:{dep:0,bolso:0},gastos:0,deps:0};
-  L.forEach(x=>{const p=r[x.quem==="b"?"b":"a"];if(x.tipo==="dep"){p.dep+=x.valor;r.deps+=x.valor}if(x.tipo==="gasto"){r.gastos+=x.valor;if(x.pag==="bolso")p.bolso+=x.valor}});
+function casalSaldo(){return CS().lanc.reduce((a,x)=>a+(x.tipo==="dep"||x.tipo==="rec"?x.valor:x.tipo==="ret"||(x.tipo==="gasto"&&x.pag!=="bolso")?-x.valor:0),0)}
+function casalMes(m){const L=CS().lanc.filter(x=>ym(x.date)===m);const r={a:{dep:0,bolso:0},b:{dep:0,bolso:0},gastos:0,deps:0,rec:0};
+  L.forEach(x=>{const p=r[x.quem==="b"?"b":"a"];if(x.tipo==="dep"){p.dep+=x.valor;r.deps+=x.valor}if(x.tipo==="gasto"){r.gastos+=x.valor;if(x.pag==="bolso")p.bolso+=x.valor}if(x.tipo==="rec")r.rec+=x.valor});
   r.a.tot=r.a.dep+r.a.bolso;r.b.tot=r.b.dep+r.b.bolso;r.tot=r.a.tot+r.b.tot;return r}
 function cMetaSaved(mt){return CS().lanc.filter(x=>x.meta===mt.id).reduce((a,x)=>a+(x.tipo==="dep"?x.valor:-x.valor),0)}
 function cMetaMes(mt,m){return CS().lanc.filter(x=>x.meta===mt.id&&x.tipo==="dep"&&ym(x.date)===m).reduce((a,x)=>a+x.valor,0)}
@@ -2183,16 +2184,16 @@ function guardadoMes(m){const f=F(),eu=casalEu()||"a";
    +f.metas.reduce((a,mt)=>a+mt.aportes.filter(x=>ym(x.date)===m&&x.valor>0).reduce((s,x)=>s+x.valor,0),0)
    +CS().lanc.filter(x=>ym(x.date)===m&&x.quem===eu&&(x.tipo==="dep"||(x.tipo==="gasto"&&x.pag==="bolso"))).reduce((a,x)=>a+x.valor,0)}
 
-let csEdit=null,csMetaEdit=null,csMetaDel=null,csDel=null,csWho="",csTipo="dep",csPreMeta="",csSetup=false,cpEdit=null,cpDel=null,rsCfg=false,cpPay=null;
+let csPag="caixa",csOk="",csEdit=null,csMetaEdit=null,csMetaDel=null,csDel=null,csWho="",csTipo="dep",csPreMeta="",csSetup=false,cpEdit=null,cpDel=null,rsCfg=false,cpPay=null;
 
 // ---------- Caixa do casal ----------
+function keepForm(){const g=id=>{const x=document.getElementById(id);return x?x.value:null},v=g("csv"),ds=g("csdesc"),dt=g("csd");renderFinCasal();const set=(id,val)=>{const x=document.getElementById(id);if(x&&val!=null&&val!=="")x.value=val};set("csv",v);set("csdesc",ds);set("csd",dt);const i=document.getElementById("csv");if(i&&!i.value)i.focus({preventScroll:true})}
 function renderFinCasal(){
-  const el=document.getElementById("tab-fin-casal");if(!el)return;const c=CS(),eu=casalEu(),m=finMonth;
-  if(!eu||csSetup){el.innerHTML=`<div class="panel stack" style="max-width:640px">${icon("casal")}<h2>Caixa do casal</h2><p class="muted" style="margin:0">Um caixa só de vocês dois: cada um lança o que colocou e o que gastou, vocês acompanham quanto cada um contribuiu e juntam para as metas do casal.</p>
+  const el=document.getElementById("tab-fin-casal");if(!el)return;const c=CS(),eu=casalEu()||"a",m=finMonth;
+  if(csSetup){el.innerHTML=`<div class="panel stack" style="max-width:640px">${icon("casal")}<h2>Caixa do casal</h2><p class="muted" style="margin:0">Um caixa só de vocês dois: cada um lança o que colocou e o que gastou, vocês acompanham quanto cada um contribuiu e juntam para as metas do casal.</p>
     <form class="qform" id="cssetup"><label for="csna">Pessoa 1<input type="text" id="csna" value="${esc(c.nomes.a)}" required></label><label for="csnb">Pessoa 2<input type="text" id="csnb" value="${esc(c.nomes.b)}" required></label>
     <label for="csdiv">Divisão entre vocês<select id="csdiv"><option value="" ${c.div.a==null?"selected":""}>Livre, sem divisão</option>${[50,60,70,40,30].map(p=>`<option value="${p}" ${c.div.a===p?"selected":""}>${p}% / ${100-p}%</option>`).join("")}</select></label>
-    <fieldset class="seg"><legend>Quem usa este aparelho?</legend><label><input type="radio" name="cseu" value="a" ${eu!=="b"?"checked":""}> Pessoa 1</label><label><input type="radio" name="cseu" value="b" ${eu==="b"?"checked":""}> Pessoa 2</label></fieldset>
-    <button class="btn accent" type="submit">${eu?"Salvar":"Começar"}</button>${eu?'<button class="btn ghost" type="button" data-cscancel>Cancelar</button>':""}</form>
+    <button class="btn accent" type="submit">Salvar</button><button class="btn ghost" type="button" data-cscancel>Cancelar</button></form>
     <p class="hint">Livre: o app só mostra quanto cada um colocou, sem dizer quanto cada um deve. Se quiserem combinar uma divisão, escolham depois.</p></div>`;return}
   const who=csWho||eu,saldo=casalSaldo(),r=casalMes(m),divA=c.div.a==null?null:c.div.a/100;
   const metas=c.metas.map(mt=>({mt,p:metaInfo(mt,cMetaSaved(mt),cMetaMes(mt,ym(today())))}));
@@ -2206,21 +2207,27 @@ function renderFinCasal(){
     <div class="cxh2"><div class="row" style="justify-content:space-between"><span class="label">Contribuição em ${ymLabel(m,true)}</span>${acerto}</div>
       <div class="split" role="img" aria-label="${esc(cn("a"))} ${Math.round(pa)}%, ${esc(cn("b"))} ${Math.round(100-pa)}%"><i class="pa" style="width:${pa}%"></i><i class="pb" style="width:${100-pa}%"></i></div>
       <div class="row" style="justify-content:space-between;font-size:.9rem"><span><i class="dot pa"></i><b>${esc(cn("a"))}</b> ${money(r.a.tot)}</span><span><b>${esc(cn("b"))}</b> ${money(r.b.tot)} <i class="dot pb"></i></span></div>
-      <span class="muted" style="font-size:.82rem">Gastos do casal no mês: ${money(r.gastos)} · depósitos no caixa: ${money(r.deps)}</span></div>
-    <div class="cxh3"><span class="muted" style="font-size:.82rem">Neste aparelho: <b>${esc(cn(eu))}</b></span><button class="btn ghost small" data-cssetupopen>Ajustar</button></div></div>`;
-  const e=csEdit?c.lanc.find(x=>x.id===csEdit):null,tipo=e?e.tipo:csTipo,metaSel=e?e.meta||"":csPreMeta;
-  const form=`<div class="panel stack"><div class="section-title"><h2>${e?"Editar lançamento":"Lançar no caixa"}</h2></div>
-    <div class="segbtns" role="group" aria-label="Quem lança">${["a","b"].map(k=>`<button type="button" class="${(e?e.quem:who)===k?"on":""} ${k==="a"?"pa":"pb"}" data-cswho="${k}">${esc(cn(k))}</button>`).join("")}</div>
-    <div class="segbtns" role="group" aria-label="Tipo">${[["dep","Coloquei no caixa"],["gasto","Gasto do casal"],["ret","Tirei do caixa"]].map(([k,l])=>`<button type="button" class="${tipo===k?"on":""}" data-cstipo="${k}">${l}</button>`).join("")}</div>
-    <form class="qform" id="csform">
-      <label for="csv">Valor (R$)<input type="text" inputmode="decimal" id="csv" required value="${e?moneyIn(e.valor):""}" placeholder="0,00" style="width:120px"></label>
+      <span class="muted" style="font-size:.82rem">No mês: despesas ${money(r.gastos)} · depósitos ${money(r.deps)} · receitas ${money(r.rec)}</span></div>
+    <div class="cxh3"><button class="btn ghost small" data-cssetupopen>Nomes e divisão</button></div></div>`;
+  const e=csEdit?c.lanc.find(x=>x.id===csEdit):null,tipo=e?e.tipo:csTipo,metaSel=e?e.meta||"":csPreMeta,q=e?(csWho||e.quem):who;
+  const TT={gasto:["Despesa","Algo que vocês pagaram","bad",'<path d="M6 12h12"/>'],rec:["Receita","Dinheiro que entrou para o casal","ok",'<path d="M12 6v12M6 12h12"/>'],dep:["Depósito","Coloquei dinheiro no caixa","acc",'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/>']};
+  const ini=n=>esc((n||"?").trim().charAt(0).toUpperCase());
+  const form=`<div class="panel stack lancbox" id="lancbox"><div class="section-title"><h2>${e?"Editar lançamento":"Novo lançamento"}</h2>${e?'<button class="btn ghost small" type="button" data-cscancel>Cancelar edição</button>':""}</div>
+    <div class="lstep"><span class="label">1. Quem está lançando?</span><div class="pessoas" role="group" aria-label="Quem está lançando">${["a","b"].map(k=>`<button type="button" class="pessoa ${k==="a"?"pa":"pb"} ${q===k?"on":""}" aria-pressed="${q===k}" data-cswho="${k}"><span class="av">${ini(cn(k))}</span><b>${esc(cn(k))}</b></button>`).join("")}</div></div>
+    <div class="lstep"><span class="label">2. O que você quer lançar?</span><div class="tipos" role="group" aria-label="Tipo de lançamento">${Object.entries(TT).map(([k,[t,sub,cl,ic]])=>`<button type="button" class="tipo t-${cl} ${tipo===k?"on":""}" aria-pressed="${tipo===k}" data-cstipo="${k}"><span class="tic"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></span><b>${t}</b><span class="muted">${sub}</span></button>`).join("")}</div>
+      ${tipo==="ret"?`<span class="muted" style="font-size:.85rem">Retirada: tirar dinheiro do caixa. <button type="button" class="linkbtn" data-cstipo="dep">Voltar para depósito</button></span>`:`<button type="button" class="linkbtn" style="font-size:.85rem;align-self:flex-start" data-cstipo="ret">Vai tirar dinheiro do caixa? Lançar retirada</button>`}</div>
+    <form class="stack lstep" id="csform"><span class="label">3. Detalhes</span>
+      <div class="qform">
+      <label for="csv">Valor (R$)<input type="text" inputmode="decimal" id="csv" class="bigin" required value="${e?moneyIn(e.valor):""}" placeholder="0,00"></label>
+      <label for="csdesc" style="flex:1;min-width:180px">${tipo==="gasto"?"Com o quê?":tipo==="rec"?"De onde veio?":"Descrição (opcional)"}<input type="text" id="csdesc" value="${esc(e?e.desc||"":"")}" placeholder="${tipo==="gasto"?"Ex.: Mercado do mês":tipo==="rec"?"Ex.: Venda da bicicleta":tipo==="dep"?"Ex.: Minha parte de dezembro":"Ex.: Saque para a viagem"}" style="width:100%"></label>
       <label for="csd">Data<input type="date" id="csd" value="${e?e.date:(m===ym(today())?iso(today()):m+"-01")}"></label>
-      ${tipo==="gasto"?`<label for="csc">Categoria<select id="csc">${CASAL_CATS.map(x=>`<option ${e&&e.cat===x?"selected":""}>${x}</option>`).join("")}</select></label>
-      <label for="csp">Pago com<select id="csp"><option value="caixa" ${e&&e.pag!=="bolso"?"selected":""}>Dinheiro do caixa</option><option value="bolso" ${e&&e.pag==="bolso"?"selected":""}>Do próprio bolso</option></select></label>`:
-      `<label for="csm">${tipo==="dep"?"Para":"De"}<select id="csm"><option value="">Caixa livre</option>${c.metas.map(mt=>`<option value="${mt.id}" ${metaSel===mt.id?"selected":""}>Meta: ${esc(mt.nome)}</option>`).join("")}</select></label>`}
-      <label for="csdesc" style="flex:1;min-width:160px">Descrição<input type="text" id="csdesc" value="${esc(e?e.desc||"":"")}" placeholder="${tipo==="gasto"?"Ex.: Mercado do mês":tipo==="dep"?"Ex.: Parte de dezembro":"Ex.: Saque para a viagem"}" style="width:100%"></label>
-      <button class="btn accent" type="submit">${e?"Salvar":"Lançar"}</button>${e?'<button class="btn ghost" type="button" data-cscancel>Cancelar</button>':""}<span class="err" id="cserr"></span>
-    </form>${tipo==="gasto"?'<p class="hint">"Do próprio bolso" conta como contribuição de quem pagou e não mexe no saldo do caixa.</p>':""}</div>`;
+      ${tipo==="gasto"?`<label for="csc">Categoria<select id="csc">${CASAL_CATS.map(x=>`<option ${e&&e.cat===x?"selected":""}>${x}</option>`).join("")}</select></label>`:
+        tipo==="rec"?`<label for="csc">Tipo de receita<select id="csc">${CASAL_IN_CATS.map(x=>`<option ${e&&e.cat===x?"selected":""}>${x}</option>`).join("")}</select></label>`:
+        `<label for="csm">${tipo==="dep"?"Guardar em":"Tirar de"}<select id="csm"><option value="">Caixa livre</option>${c.metas.map(mt=>`<option value="${mt.id}" ${metaSel===mt.id?"selected":""}>Meta: ${esc(mt.nome)}</option>`).join("")}</select></label>`}
+      </div>
+      ${tipo==="gasto"?`<div class="segbtns" role="group" aria-label="Como foi pago"><button type="button" class="${csPag!=="bolso"?"on":""}" data-cspag="caixa">Saiu do caixa</button><button type="button" class="${csPag==="bolso"?"on":""}" data-cspag="bolso">${esc(cn(q))} pagou do próprio bolso</button></div>`:""}
+      <div class="row"><button class="btn accent lgo" type="submit">${e?"Salvar alterações":`Lançar ${(TT[tipo]||["retirada"])[0].toLowerCase()} de ${esc(cn(q))}`}</button><span class="err" id="cserr"></span><span class="okmsg" id="csok">${esc(csOk)}</span></div>
+    </form></div>`;
   const mform=csMetaEdit!==null?(()=>{const mt=csMetaEdit?c.metas.find(x=>x.id===csMetaEdit):null,md=mt?mt.modo:"prazo";return `<form class="qform" id="csmform">
       <label for="cmn" style="flex:1;min-width:170px">Nome<input type="text" id="cmn" required value="${esc(mt?mt.nome:"")}" placeholder="Ex.: Viagem para Jeri" style="width:100%"></label>
       <label for="cmt">Tipo de meta<select id="cmt">${META_TIPOS.map(t=>`<option ${mt&&mt.tipo===t?"selected":""}>${t}</option>`).join("")}</select></label>
@@ -2236,15 +2243,15 @@ function renderFinCasal(){
       <div class="row" style="gap:6px"><button class="btn accent small" data-csmdep="${mt.id}">Guardar</button><button class="btn ghost small" data-csmedit="${mt.id}">Editar</button><button class="btn ghost small" data-csmdel="${mt.id}">${csMetaDel===mt.id?"Confirmar":"Excluir"}</button></div></div>`).join("")}</div>`:(csMetaEdit===null?`<div class="empty">Nenhuma meta do casal. Viagem, casa, casamento, reserva a dois: escolha o tipo e como querem juntar.</div>`:"");
   const metasCard=`<div class="panel stack"><div class="section-title"><h2>Metas do casal</h2>${csMetaEdit===null?'<button class="btn small" data-csmnew>Nova meta</button>':""}</div>${mform}${mcards}</div>`;
   const L=c.lanc.filter(x=>ym(x.date)===m).sort((a,b)=>b.date.localeCompare(a.date)||(b.u||0)-(a.u||0));
-  const tl={dep:"colocou no caixa",gasto:"gasto",ret:"tirou do caixa"};
+  const tl={dep:"depositou",gasto:"despesa",ret:"retirou",rec:"receita"};
   const lista=`<div class="panel stack"><div class="section-title"><h2>Lançamentos</h2>${monthNav()}</div>
-    ${L.length?`<div class="stack" style="gap:0">${L.map(x=>{const mt=x.meta&&c.metas.find(y=>y.id===x.meta);const neg=x.tipo!=="dep";return `<div class="srow"><div class="sinfo"><b><i class="dot ${x.quem==="b"?"pb":"pa"}" style="margin-left:0" title="${esc(cn(x.quem))}"></i>${esc(x.desc||(x.tipo==="gasto"?x.cat:x.tipo==="dep"?(mt?"Guardado para "+mt.nome:"Depósito no caixa"):"Retirada do caixa"))}</b><span class="muted">${dmy(x.date)} · ${esc(cn(x.quem))} ${tl[x.tipo]}${x.tipo==="gasto"?` · ${esc(x.cat)} · ${x.pag==="bolso"?"do bolso":"do caixa"}`:""}${mt?" · meta "+esc(mt.nome):""}</span></div><span class="sval mono" style="color:${neg?"var(--bad)":"var(--ok)"}">${neg?"−":"+"} ${money(x.valor)}</span><div class="row" style="gap:4px"><button class="btn ghost small" data-csedit="${x.id}">Editar</button><button class="btn ghost small" data-csdel="${x.id}">${csDel===x.id?"Confirmar":"Apagar"}</button></div></div>`}).join("")}</div>`:`<div class="empty">Nada lançado em ${ymLabel(m).toLowerCase()}.</div>`}</div>`;
+    ${L.length?`<div class="stack" style="gap:0">${L.map(x=>{const mt=x.meta&&c.metas.find(y=>y.id===x.meta);const neg=x.tipo==="gasto"||x.tipo==="ret";return `<div class="srow"><div class="sinfo"><b><i class="dot ${x.quem==="b"?"pb":"pa"}" style="margin-left:0" title="${esc(cn(x.quem))}"></i>${esc(x.desc||(x.tipo==="gasto"||x.tipo==="rec"?x.cat:x.tipo==="dep"?(mt?"Guardado para "+mt.nome:"Depósito no caixa"):"Retirada do caixa"))}</b><span class="muted">${dmy(x.date)} · ${esc(cn(x.quem))} ${tl[x.tipo]}${x.tipo==="gasto"?` · ${esc(x.cat)} · ${x.pag==="bolso"?"do bolso":"do caixa"}`:x.tipo==="rec"?` · ${esc(x.cat||"")}`:""}${mt?" · meta "+esc(mt.nome):""}</span></div><span class="sval mono" style="color:${neg?"var(--bad)":"var(--ok)"}">${neg?"−":"+"} ${money(x.valor)}</span><div class="row" style="gap:4px"><button class="btn ghost small" data-csedit="${x.id}">Editar</button><button class="btn ghost small" data-csdel="${x.id}">${csDel===x.id?"Confirmar":"Apagar"}</button></div></div>`}).join("")}</div>`:`<div class="empty">Nada lançado em ${ymLabel(m).toLowerCase()}.</div>`}</div>`;
   const sy=window.CASAL_SYNC?window.CASAL_SYNC.status():null,outro=esc(cn(eu==="a"?"b":"a"));
   const share=`<div class="panel stack"><div class="section-title"><h3>Cada um no seu celular</h3>${sy?`<span class="status ${sy.err?"st-warn":sy.ok?"st-ok":"st-info"}">${sy.err?"Atenção":sy.ok?"Compartilhado":"Conectando…"}</span>`:""}</div>
     ${sy?`${sy.err?`<p class="err" style="margin:0">${esc(sy.err)}</p>`:""}<p class="muted" style="margin:0">Este caixa fica no Meu Espaço do Claude e é o mesmo para as pessoas com quem você compartilhar. Para ${outro} lançar do celular, use o botão <b>Compartilhar</b> deste Meu Espaço e convide ${outro} com permissão para participar. Estudos e finanças pessoais continuam separados para cada um.</p>`:
     `<p class="muted" style="margin:0">No app instalado, o caixa fica só neste aparelho. Para cada um lançar do próprio celular, usem o Meu Espaço pelo Claude: lá o caixa do casal é compartilhado.</p>`}</div>`;
   // metas logo abaixo do saldo: é o que vocês acompanham ao abrir a aba
-  el.innerHTML=head+`<div style="margin-top:18px">${metasCard}</div><div class="grid g-hero" style="margin-top:18px"><div class="stack" style="gap:18px">${form}${lista}</div><div class="stack" style="gap:18px">${share}</div></div>`;
+  el.innerHTML=head+`<div style="margin-top:18px">${metasCard}</div><div style="margin-top:18px">${form}</div><div class="grid g-hero" style="margin-top:18px"><div class="stack" style="gap:18px">${lista}</div><div class="stack" style="gap:18px">${share}</div></div>`;csOk="";
 }
 
 // ---------- Reserva ----------
@@ -2360,13 +2367,14 @@ function renderFinGeral(){
 // ---------- eventos ----------
 document.addEventListener("submit",e=>{
   const fm=e.target;if(!S.fin)return;const f=S.fin,g=id=>document.getElementById(id),now=Date.now();
-  if(fm.id==="cssetup"){e.preventDefault();const c=CS(),a=g("csna").value.trim(),b=g("csnb").value.trim(),dv=g("csdiv").value===""?null:+g("csdiv").value,eu=(fm.querySelector("[name=cseu]:checked")||{}).value||"a";
-    if(a!==c.nomes.a||b!==c.nomes.b)c.nomes={a:a||"Pessoa 1",b:b||"Pessoa 2",u:now};if(dv!==c.div.a)c.div={a:dv,u:now,v:2};setCasalEu(eu);csSetup=false;csWho="";casalSave();renderFin();return}
+  if(fm.id==="cssetup"){e.preventDefault();const c=CS(),a=g("csna").value.trim(),b=g("csnb").value.trim(),dv=g("csdiv").value===""?null:+g("csdiv").value;
+    if(a!==c.nomes.a||b!==c.nomes.b)c.nomes={a:a||"Pessoa 1",b:b||"Pessoa 2",u:now};if(dv!==c.div.a)c.div={a:dv,u:now,v:2};csSetup=false;csWho="";casalSave();renderFin();return}
   if(fm.id==="csform"){e.preventDefault();const c=CS(),v=parseMoney(g("csv").value);if(!(v>0)){g("cserr").textContent="Informe um valor maior que zero.";return}
     const old=csEdit?c.lanc.find(x=>x.id===csEdit):null,tipo=old?old.tipo:csTipo;
     const it={id:old?old.id:uid(),u:now,quem:old?(csWho||old.quem):(csWho||casalEu()||"a"),tipo,valor:v,date:g("csd").value||iso(today()),desc:g("csdesc").value.trim()};
-    if(tipo==="gasto"){it.cat=g("csc").value;it.pag=g("csp").value}else{const mt=g("csm").value;if(mt)it.meta=mt}
-    if(old)c.lanc[c.lanc.indexOf(old)]=it;else c.lanc.push(it);csEdit=null;csWho="";csPreMeta="";finMonth=ym(it.date);casalSave();renderFin();return}
+    if(tipo==="gasto"){it.cat=g("csc").value;it.pag=csPag==="bolso"?"bolso":"caixa"}else if(tipo==="rec"){it.cat=g("csc").value}else{const mt=g("csm").value;if(mt)it.meta=mt}
+    if(!old)setCasalEu(it.quem);csOk=(old?"Alteração salva.":({gasto:"Despesa",rec:"Receita",dep:"Depósito",ret:"Retirada"}[tipo]+" de "+cn(it.quem)+(tipo==="dep"?" lançado: ":" lançada: ")+money(v)));
+    if(old)c.lanc[c.lanc.indexOf(old)]=it;else c.lanc.push(it);csEdit=null;csWho="";csPreMeta="";csPag="caixa";finMonth=ym(it.date);casalSave();renderFin();return}
   if(fm.id==="csmform"){e.preventDefault();const c=CS(),n=g("cmn").value.trim(),a=parseMoney(g("cma").value),md=g("cmm").value,p=g("cmp").value;
     if(!n||!(a>0)){g("cmerr").textContent="Informe o nome e um valor maior que zero.";return}
     if(md==="prazo"&&(!/^\d{4}-\d{2}$/.test(p)||p<ym(today()))){g("cmerr").textContent="Escolha um prazo a partir deste mês.";return}
@@ -2385,11 +2393,12 @@ document.addEventListener("submit",e=>{
 document.addEventListener("change",e=>{if(e.target.id==="cmm"){const md=e.target.value;const l=document.getElementById("cmal"),w=document.getElementById("cmpw");if(l)l.textContent=md==="mensal"?"Valor por mês (R$)":"Valor da meta (R$)";if(w)w.hidden=md!=="prazo"}});
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||!S.fin)return;const d=b.dataset,f=S.fin,c=CS();
-  if(d.cswho){csWho=d.cswho;renderFinCasal();return}
-  if(d.cstipo){csTipo=d.cstipo;renderFinCasal();return}
+  if(d.cswho){csWho=d.cswho;setCasalEu(d.cswho);keepForm();return}
+  if(d.cspag){csPag=d.cspag;keepForm();return}
+  if(d.cstipo){if(csEdit)return;csTipo=d.cstipo;keepForm();return}
   if(d.cssetupopen!==undefined){csSetup=true;renderFinCasal();return}
   if(d.cscancel!==undefined){csSetup=false;csEdit=null;csWho="";renderFinCasal();return}
-  if(d.csedit){csEdit=d.csedit;const x=c.lanc.find(y=>y.id===d.csedit);csWho=x?x.quem:"";csTipo=x?x.tipo:"dep";renderFinCasal();window.scrollTo({top:0,behavior:"smooth"});return}
+  if(d.csedit){csEdit=d.csedit;const x=c.lanc.find(y=>y.id===d.csedit);csWho=x?x.quem:"";csTipo=x?x.tipo:"dep";csPag=x&&x.pag==="bolso"?"bolso":"caixa";renderFinCasal();const lb=document.getElementById("lancbox");lb&&lb.scrollIntoView({behavior:"smooth",block:"start"});return}
   if(d.csdel){if(csDel!==d.csdel){csDel=d.csdel;renderFinCasal();return}c.lanc=c.lanc.filter(x=>x.id!==csDel);c.del[csDel]=Date.now();csDel=null;casalSave();renderFin();return}
   if(d.csmnew!==undefined){csMetaEdit="";renderFinCasal();return}
   if(d.csmedit){csMetaEdit=d.csmedit;renderFinCasal();return}
@@ -4000,6 +4009,27 @@ fieldset.seg{border:0;padding:0;margin:0;display:flex;gap:12px;align-items:cente
 .pchk{width:18px;height:18px;border-radius:50%;border:2px solid var(--line-strong);flex:none;position:relative}
 .pchk.on{background:var(--ok);border-color:var(--ok)}.pchk.on::after{content:"";position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 button.catchip{font:inherit;cursor:pointer}
+.lancbox{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft),var(--shadow);gap:16px}
+.lstep{display:flex;flex-direction:column;gap:8px}
+.pessoas{display:flex;gap:10px;flex-wrap:wrap}
+.pessoa{font:inherit;color:var(--ink);display:flex;align-items:center;gap:10px;padding:8px 16px 8px 8px;border-radius:999px;border:2px solid var(--line);background:var(--surface);cursor:pointer;min-height:48px}
+.pessoa .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:750;color:#fff;background:var(--pc)}
+.pessoa.on{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 10%,var(--surface))}
+.tipos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.tipos{gap:6px}.tipo .muted{display:none}}
+.tipo{font:inherit;color:var(--ink);text-align:left;display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:var(--r-lg);border:2px solid var(--line);background:var(--surface);cursor:pointer;min-width:0}
+.tipo .muted{font-size:.8rem;line-height:1.3}
+.tipo b{font-size:1rem}
+.tipo.t-bad{--tc:var(--bad);--ts:var(--bad-soft)}.tipo.t-ok{--tc:var(--ok);--ts:var(--ok-soft)}.tipo.t-acc{--tc:var(--accent);--ts:var(--accent-soft)}
+.tic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--ts);color:var(--tc)}
+.tic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tipo.on{border-color:var(--tc);background:var(--ts)}
+.tipo.on .tic{background:var(--tc);color:#fff}
+input.bigin{font-size:1.4rem;font-weight:700;width:170px;min-height:48px;font-variant-numeric:tabular-nums}
+.btn.lgo{min-height:46px;padding:10px 22px;font-size:1rem}
+.okmsg{color:var(--ok);font-weight:600;font-size:.9rem}
+.lstep .qform{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.lstep .qform label{display:flex;flex-direction:column;gap:5px;font-size:.82rem;color:var(--muted);font-weight:500}
 </style>
 <script>
 // ================= Aparelhos, backup e uso offline =================
@@ -4067,7 +4097,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button, .netchip
   if(d.syncclose!==undefined){closeSync();return}
   if(d.offcheck!==undefined){checkOffline();return}
   if(d.bkcopy!==undefined){const t=document.getElementById("bktxt"),m=document.getElementById("bkmsg");const sel=()=>{t.focus();t.select();m.textContent="Texto selecionado: use Ctrl+C."};try{navigator.clipboard.writeText(t.value).then(()=>{m.textContent="Copiado. Cole no app instalado, em Backup."},sel)}catch(_){sel()}return}
-  if(d.bkfile!==undefined){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([backupText()],{type:"application/json"}));a.download=`meu-espaco-backup-${iso(today())}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return}
+  if(d.bkfile!==undefined){saveFile(`meu-espaco-backup-${iso(today())}.json`,backupText(),"application/json");return}
 },true);
 document.addEventListener("submit",e=>{if(e.target.id==="bkform"){e.preventDefault();restore(document.getElementById("bkpaste").value.trim())}});
 document.addEventListener("change",e=>{if(e.target.dataset&&e.target.dataset.bkload!==undefined){const f=e.target.files[0];if(f)f.text().then(restore)}});
@@ -4102,7 +4132,12 @@ pdfDirConnect=async function(files){const list=[...files];
   pdfMetaSave();renderMaterial();renderHoje();renderQuestoes();checkOffline();
   msg(fail?`${hits.length-fail} arquivos guardados; ${fail} não couberam no armazenamento do navegador.`:`Pronto: ${hits.length} PDFs${banco?" e o banco de questões":""} guardados neste aparelho. Abrem sem internet.`)};
 // abre o banco de questões offline guardado no aparelho
-async function openBanco(){try{const r=await IDB.get("file:banco");if(!r)throw 0;const u=URL.createObjectURL(new Blob([r.data],{type:"text/html"}));const w=window.open(u,"_blank");if(!w)location.href=u}catch(e){openSync("Guarde o banco de questões: em Material, conecte a pasta PRF-Offline do computador.")}}
+async function saveFile(name,data,type,okMsg){
+  try{const dl=(window.claude&&window.claude.use)?await window.claude.use("downloads"):null;
+    if(dl){await dl.save({filename:name,data:(data instanceof Blob)?data:new Blob([data],{type})});if(okMsg)openSync(okMsg);return true}}
+  catch(e){const c=e&&e.code;if(c==="declined"||c==="rate_limited")return false;if(c==="host_unavailable"){openSync("Este aparelho não salva arquivos pelo artefato. Abra o Meu Espaço no navegador ou no computador para baixar.");return false}console.warn("downloads",e)}
+  const a=document.createElement("a");a.href=URL.createObjectURL((data instanceof Blob)?data:new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return true}
+async function openBanco(){try{const r=await IDB.get("file:banco");if(!r)throw 0;if(!NOCLAUDE){await saveFile("banco-questoes-prf.html",r.data,"text/html","Banco salvo nos Downloads. Abra o arquivo no navegador para resolver as questões.");return}const u=URL.createObjectURL(new Blob([r.data],{type:"text/html"}));const w=window.open(u,"_blank");if(!w)location.href=u}catch(e){openSync("Guarde o banco de questões: em Material, conecte a pasta PRF-Offline do computador.")}}
 document.addEventListener("click",e=>{if(e.target.closest("[data-banco]"))openBanco()});
 const _rq=renderQuestoes;renderQuestoes=function(){_rq();const box=document.getElementById("tab-questoes");if(!box||!PDFM["file:banco"]||box.querySelector("[data-banco]"))return;const d=document.createElement("div");d.className="fixbox";d.style.marginBottom="18px";d.innerHTML=`<span><b>Banco de questões offline</b> · as questões do TEC que você salvou, com correção, funcionando sem internet.</span><button type="button" class="btn accent small" data-banco>Abrir banco de questões</button>`;box.prepend(d)};
 renderQuestoes();
@@ -4164,3 +4199,5 @@ document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("[d
 renderHoje();
 })();
 </script>
+
+</body></html>
