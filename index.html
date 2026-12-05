@@ -2152,8 +2152,15 @@ function casalMes(m){const L=CS().lanc.filter(x=>ym(x.date)===m);const r={a:{dep
   r.a.tot=r.a.dep+r.a.bolso;r.b.tot=r.b.dep+r.b.bolso;r.tot=r.a.tot+r.b.tot;return r}
 function cMetaSaved(mt){return CS().lanc.filter(x=>x.meta===mt.id).reduce((a,x)=>a+(x.tipo==="dep"?x.valor:-x.valor),0)}
 function cMetaMes(mt,m){return CS().lanc.filter(x=>x.meta===mt.id&&x.tipo==="dep"&&ym(x.date)===m).reduce((a,x)=>a+x.valor,0)}
+// quem decide se os depósitos têm obrigação mensal é o casal; o prazo antigo (padrão do formulário) espera a escolha
+function metaEscolhida(mt){return !!mt.esc||mt.modo!=="prazo"}
+const DEP_OPTS=[["livre","Livres: guardamos quando der"],["prazo","Obrigação mensal: dividir o valor até uma data"],["mensal","Obrigação mensal: valor fixo todo mês"]];
+function metaDepTxt(mt){if(!metaEscolhida(mt))return "Depósitos ainda não definidos";
+  return mt.modo==="livre"?"Depósitos livres"+(mt.prazo?` · objetivo até ${ymLabel(mt.prazo).toLowerCase()}`:""):mt.modo==="mensal"?"Obrigação mensal: valor fixo":"Obrigação mensal até "+ymLabel(mt.prazo).toLowerCase()}
 function metaInfo(mt,saved,thisMonth){
   const cur=ym(today());
+  if(!metaEscolhida(mt)||mt.modo==="livre"){const rest=Math.max(0,mt.alvo-saved),done=saved+0.005>=mt.alvo,pct=Math.min(100,saved/mt.alvo*100),passou=mt.prazo&&monthsBetween(cur,mt.prazo)<0;
+    return {saved,pct,sug:0,done,rest,label:`${money(saved)} de ${money(mt.alvo)}${mt.prazo?" · até "+ymLabel(mt.prazo).toLowerCase():""}`,st:done?["st-ok","Meta atingida"]:passou?["st-info","Prazo passou"]:["st-info","Faltam "+money(rest)]}}
   if(mt.modo==="mensal"){const ok=thisMonth+0.005>=mt.alvo;return {saved,pct:Math.min(100,thisMonth/mt.alvo*100),sug:Math.max(0,mt.alvo-thisMonth),done:false,ok,label:`${money(thisMonth)} de ${money(mt.alvo)} este mês`,st:ok?["st-ok","Mês completo"]:["st-info","Falta "+money(mt.alvo-thisMonth)]}}
   const rest=Math.max(0,mt.alvo-saved),done=saved+0.005>=mt.alvo,pct=Math.min(100,saved/mt.alvo*100);
   if(mt.modo==="livre")return {saved,pct,sug:0,done,rest,label:`${money(saved)} de ${money(mt.alvo)}`,st:done?["st-ok","Meta atingida"]:["st-info","Faltam "+money(rest)]};
@@ -2184,7 +2191,7 @@ function guardadoMes(m){const f=F(),eu=casalEu()||"a";
    +f.metas.reduce((a,mt)=>a+mt.aportes.filter(x=>ym(x.date)===m&&x.valor>0).reduce((s,x)=>s+x.valor,0),0)
    +CS().lanc.filter(x=>ym(x.date)===m&&x.quem===eu&&(x.tipo==="dep"||(x.tipo==="gasto"&&x.pag==="bolso"))).reduce((a,x)=>a+x.valor,0)}
 
-let csPag="caixa",csOk="",csEdit=null,csMetaEdit=null,csMetaDel=null,csDel=null,csWho="",csTipo="dep",csPreMeta="",csSetup=false,cpEdit=null,cpDel=null,rsCfg=false,cpPay=null;
+let csMetaPre="",csPag="caixa",csOk="",csEdit=null,csMetaEdit=null,csMetaDel=null,csDel=null,csWho="",csTipo="dep",csPreMeta="",csSetup=false,cpEdit=null,cpDel=null,rsCfg=false,cpPay=null;
 
 // ---------- Caixa do casal ----------
 function keepForm(){const g=id=>{const x=document.getElementById(id);return x?x.value:null},v=g("csv"),ds=g("csdesc"),dt=g("csd");renderFinCasal();const set=(id,val)=>{const x=document.getElementById(id);if(x&&val!=null&&val!=="")x.value=val};set("csv",v);set("csdesc",ds);set("csd",dt);const i=document.getElementById("csv");if(i&&!i.value)i.focus({preventScroll:true})}
@@ -2228,15 +2235,16 @@ function renderFinCasal(){
       ${tipo==="gasto"?`<div class="segbtns" role="group" aria-label="Como foi pago"><button type="button" class="${csPag!=="bolso"?"on":""}" data-cspag="caixa">Saiu do caixa</button><button type="button" class="${csPag==="bolso"?"on":""}" data-cspag="bolso">${esc(cn(q))} pagou do próprio bolso</button></div>`:""}
       <div class="row"><button class="btn accent lgo" type="submit">${e?"Salvar alterações":`Lançar ${(TT[tipo]||["retirada"])[0].toLowerCase()} de ${esc(cn(q))}`}</button><span class="err" id="cserr"></span><span class="okmsg" id="csok">${esc(csOk)}</span></div>
     </form></div>`;
-  const mform=csMetaEdit!==null?(()=>{const mt=csMetaEdit?c.metas.find(x=>x.id===csMetaEdit):null,md=mt?mt.modo:"prazo";return `<form class="qform" id="csmform">
+  const mform=csMetaEdit!==null?(()=>{const mt=csMetaEdit?c.metas.find(x=>x.id===csMetaEdit):null,md=csMetaPre||(mt&&metaEscolhida(mt)?mt.modo:"");return `<form class="qform" id="csmform">
       <label for="cmn" style="flex:1;min-width:170px">Nome<input type="text" id="cmn" required value="${esc(mt?mt.nome:"")}" placeholder="Ex.: Viagem para Jeri" style="width:100%"></label>
       <label for="cmt">Tipo de meta<select id="cmt">${META_TIPOS.map(t=>`<option ${mt&&mt.tipo===t?"selected":""}>${t}</option>`).join("")}</select></label>
-      <label for="cmm">Como juntar<select id="cmm">${Object.entries(META_MODOS).map(([k,l])=>`<option value="${k}" ${md===k?"selected":""}>${l}</option>`).join("")}</select></label>
+      <label for="cmm">Depósitos<select id="cmm"><option value="" ${md?"":"selected"} disabled>Escolha como vão guardar…</option>${DEP_OPTS.map(([k,l])=>`<option value="${k}" ${md===k?"selected":""}>${l}</option>`).join("")}</select></label>
       <label for="cma"><span id="cmal">${md==="mensal"?"Valor por mês (R$)":"Valor da meta (R$)"}</span><input type="text" inputmode="decimal" id="cma" required value="${mt?moneyIn(mt.alvo):""}" placeholder="0,00" style="width:120px"></label>
-      <label for="cmp" id="cmpw" ${md==="prazo"?"":"hidden"}>Até<input type="month" id="cmp" value="${mt&&mt.prazo||ymAdd(ym(today()),5)}" min="${ym(today())}"></label>
+      <label for="cmp" id="cmpw" ${md==="prazo"||md==="livre"?"":"hidden"}><span id="cmpl">${md==="livre"?"Até (opcional)":"Até"}</span><input type="month" id="cmp" value="${mt&&mt.prazo||(md==="prazo"?ymAdd(ym(today()),5):"")}" min="${ym(today())}"></label>
       <button class="btn accent" type="submit">${mt?"Salvar meta":"Criar meta"}</button><button class="btn ghost" type="button" data-csmcancel>Cancelar</button><span class="err" id="cmerr"></span></form>`})():"";
   const mcards=metas.length?`<div class="grid metagrid">${metas.map(({mt,p})=>`<div class="cmeta">
-      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><span class="tag">${esc(mt.tipo)}</span><h3 style="margin:6px 0 2px">${esc(mt.nome)}</h3><span class="muted" style="font-size:.82rem">${META_MODOS[mt.modo]||""}</span></div><span class="status ${p.st[0]}">${p.st[1]}</span></div>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><span class="tag">${esc(mt.tipo)}</span><h3 style="margin:6px 0 2px">${esc(mt.nome)}</h3><span class="muted" style="font-size:.82rem">${esc(metaDepTxt(mt))}</span></div><span class="status ${p.st[0]}">${p.st[1]}</span></div>
+      ${metaEscolhida(mt)?"":`<div class="fixbox" style="padding:8px 12px"><span>Como serão os depósitos desta meta?</span><span class="row" style="gap:6px"><button class="btn ghost small" data-csmesc="${mt.id}|livre">Livres</button><button class="btn ghost small" data-csmesc="${mt.id}|mensal">Obrigação mensal</button></span></div>`}
       <div class="bar ${p.done||p.ok?"ok":""}"><i style="width:${p.pct}%"></i></div>
       <div class="row" style="justify-content:space-between;font-size:.88rem"><span>${p.label}</span>${p.sug>0.5?`<span class="muted">${mt.modo==="mensal"?"":"guardar "}${money(p.sug)}${mt.modo==="prazo"?"/mês":""}</span>`:""}</div>
       ${p.sug>0.5&&divA!=null?`<span class="muted" style="font-size:.8rem">Pela divisão: ${esc(cn("a"))} ${money(p.sug*divA)} · ${esc(cn("b"))} ${money(p.sug*(1-divA))}</span>`:""}
@@ -2376,11 +2384,13 @@ document.addEventListener("submit",e=>{
     if(!old)setCasalEu(it.quem);csOk=(old?"Alteração salva.":({gasto:"Despesa",rec:"Receita",dep:"Depósito",ret:"Retirada"}[tipo]+" de "+cn(it.quem)+(tipo==="dep"?" lançado: ":" lançada: ")+money(v)));
     if(old)c.lanc[c.lanc.indexOf(old)]=it;else c.lanc.push(it);csEdit=null;csWho="";csPreMeta="";csPag="caixa";finMonth=ym(it.date);casalSave();renderFin();return}
   if(fm.id==="csmform"){e.preventDefault();const c=CS(),n=g("cmn").value.trim(),a=parseMoney(g("cma").value),md=g("cmm").value,p=g("cmp").value;
+    if(!md){g("cmerr").textContent="Escolham como serão os depósitos: livres ou com obrigação mensal.";return}
     if(!n||!(a>0)){g("cmerr").textContent="Informe o nome e um valor maior que zero.";return}
     if(md==="prazo"&&(!/^\d{4}-\d{2}$/.test(p)||p<ym(today()))){g("cmerr").textContent="Escolha um prazo a partir deste mês.";return}
+    if(md==="livre"&&p&&(!/^\d{4}-\d{2}$/.test(p)||p<ym(today()))){g("cmerr").textContent="O prazo precisa ser a partir deste mês, ou deixe em branco.";return}
     const old=csMetaEdit?c.metas.find(x=>x.id===csMetaEdit):null;
-    const mt={id:old?old.id:uid(),u:now,nome:n,tipo:g("cmt").value,modo:md,alvo:a,prazo:md==="prazo"?p:null,inicio:old?old.inicio:ym(today())};
-    if(old)c.metas[c.metas.indexOf(old)]=mt;else c.metas.push(mt);csMetaEdit=null;casalSave();renderFin();return}
+    const mt={id:old?old.id:uid(),u:now,nome:n,tipo:g("cmt").value,modo:md,esc:true,alvo:a,prazo:md==="prazo"||(md==="livre"&&p)?p:null,inicio:old&&old.modo===md?old.inicio:ym(today())};
+    if(old)c.metas[c.metas.indexOf(old)]=mt;else c.metas.push(mt);csMetaEdit=null;csMetaPre="";casalSave();renderFin();return}
   if(fm.id==="rscfg"){e.preventDefault();const r=f.reserva,c=parseMoney(g("rsc").value),p=g("rsp").value;r.meses=+g("rsm").value||6;r.custo=c>0?c:null;r.prazo=/^\d{4}-\d{2}$/.test(p)?p:null;rsCfg=false;save();renderFin();return}
   if(fm.id==="rsform"||fm.id==="cpdep"){e.preventDefault();const rs=fm.id==="rsform",dir=+((e.submitter&&e.submitter.dataset[rs?"rsdir":"cpdir"])||1),v=parseMoney(g(rs?"rsv":"cpdv").value);
     if(!(v>0)){g(rs?"rserr":"cpderr").textContent="Informe um valor maior que zero.";return}
@@ -2390,7 +2400,7 @@ document.addEventListener("submit",e=>{
     const data={nome:n,valor:v,venc:d,rec:g("cpr").value,cat:g("cpc").value};
     if(cpEdit)Object.assign(f.comp.itens.find(x=>x.id===cpEdit),data);else f.comp.itens.push({id:uid(),...data});cpEdit=null;save();renderFin();return}
 });
-document.addEventListener("change",e=>{if(e.target.id==="cmm"){const md=e.target.value;const l=document.getElementById("cmal"),w=document.getElementById("cmpw");if(l)l.textContent=md==="mensal"?"Valor por mês (R$)":"Valor da meta (R$)";if(w)w.hidden=md!=="prazo"}});
+document.addEventListener("change",e=>{if(e.target.id==="cmm"){const md=e.target.value;const l=document.getElementById("cmal"),w=document.getElementById("cmpw"),pl=document.getElementById("cmpl"),pi=document.getElementById("cmp");if(l)l.textContent=md==="mensal"?"Valor por mês (R$)":"Valor da meta (R$)";if(w)w.hidden=md!=="prazo"&&md!=="livre";if(pl)pl.textContent=md==="livre"?"Até (opcional)":"Até";if(pi&&md==="prazo"&&!pi.value)pi.value=ymAdd(ym(today()),5)}});
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||!S.fin)return;const d=b.dataset,f=S.fin,c=CS();
   if(d.cswho){csWho=d.cswho;setCasalEu(d.cswho);keepForm();return}
@@ -2400,8 +2410,12 @@ document.addEventListener("click",e=>{
   if(d.cscancel!==undefined){csSetup=false;csEdit=null;csWho="";renderFinCasal();return}
   if(d.csedit){csEdit=d.csedit;const x=c.lanc.find(y=>y.id===d.csedit);csWho=x?x.quem:"";csTipo=x?x.tipo:"dep";csPag=x&&x.pag==="bolso"?"bolso":"caixa";renderFinCasal();const lb=document.getElementById("lancbox");lb&&lb.scrollIntoView({behavior:"smooth",block:"start"});return}
   if(d.csdel){if(csDel!==d.csdel){csDel=d.csdel;renderFinCasal();return}c.lanc=c.lanc.filter(x=>x.id!==csDel);c.del[csDel]=Date.now();csDel=null;casalSave();renderFin();return}
-  if(d.csmnew!==undefined){csMetaEdit="";renderFinCasal();return}
-  if(d.csmedit){csMetaEdit=d.csmedit;renderFinCasal();return}
+  if(d.csmnew!==undefined){csMetaEdit="";csMetaPre="";renderFinCasal();return}
+  if(d.csmedit){csMetaEdit=d.csmedit;csMetaPre="";renderFinCasal();return}
+  // resposta no card: livres grava na hora; obrigação mensal confirma no formulário (valor e prazo)
+  if(d.csmesc){const [id,k]=d.csmesc.split("|"),mt=c.metas.find(x=>x.id===id);if(!mt)return;
+    if(k==="livre"){mt.modo="livre";mt.esc=true;mt.u=Date.now();casalSave();renderFin();return}
+    csMetaEdit=id;csMetaPre=mt.prazo?"prazo":"";renderFinCasal();const f=document.getElementById("csmform");f&&f.scrollIntoView({block:"center",behavior:"smooth"});return}
   if(d.csmcancel!==undefined){csMetaEdit=null;renderFinCasal();return}
   if(d.csmdel){if(csMetaDel!==d.csmdel){csMetaDel=d.csmdel;renderFinCasal();return}c.metas=c.metas.filter(x=>x.id!==csMetaDel);c.del[csMetaDel]=Date.now();c.lanc.forEach(x=>{if(x.meta===csMetaDel){delete x.meta;x.u=Date.now()}});csMetaDel=null;casalSave();renderFin();return}
   if(d.csmdep){csTipo="dep";csPreMeta=d.csmdep;csEdit=null;renderFinCasal();const i=document.getElementById("csv");if(i){i.focus();i.scrollIntoView({block:"center",behavior:"smooth"})}return}
@@ -4030,6 +4044,31 @@ input.bigin{font-size:1.4rem;font-weight:700;width:170px;min-height:48px;font-va
 .okmsg{color:var(--ok);font-weight:600;font-size:.9rem}
 .lstep .qform{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
 .lstep .qform label{display:flex;flex-direction:column;gap:5px;font-size:.82rem;color:var(--muted);font-weight:500}
+/* ---- celular: valores sem vazar, listas compactas e toques confortáveis ---- */
+.statrow .big{white-space:nowrap;font-size:clamp(1.05rem,5.4vw,1.7rem)}
+.sval{white-space:nowrap}
+@media (max-width:560px){
+  .statrow>div{padding:12px 14px;gap:4px}
+  .statrow .muted{font-size:.78rem!important;line-height:1.35}
+  .compit>.row:first-child{flex-wrap:nowrap}
+  .compit>.row:first-child>.sinfo{min-width:0}
+  .compit>.row:first-child>div:last-child{flex:none;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+  .compit>.row:first-child>div:last-child br{display:none}
+  .compit>.row:nth-child(3){flex-direction:column;align-items:stretch;gap:8px}
+  .compit>.row:nth-child(3)>.row{justify-content:flex-start}
+  .compit .btn.small,.cmeta .btn.small{min-height:36px}
+  .cmeta>.row:last-child .btn.small{flex:1;justify-content:center}
+  .grid>*,.grid>*>.panel{min-width:0}
+  .chips{max-width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-inline:-2px}
+  .chips::-webkit-scrollbar{display:none}
+  .chips>*{flex:none}
+  .srow{grid-template-columns:minmax(0,1fr) auto;row-gap:2px;padding:10px 0}
+  .srow .sinfo b{overflow-wrap:anywhere}
+  .srow .row{grid-column:1/-1;justify-content:flex-end;gap:4px}
+  .srow .row .btn.small{min-height:30px;padding:3px 10px;font-size:.8rem}
+  .cxhero .big{font-size:clamp(1.6rem,8vw,2rem)}
+  .panel{padding:16px}
+}
 </style>
 <script>
 // ================= Aparelhos, backup e uso offline =================
