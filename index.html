@@ -2131,9 +2131,11 @@ function dmy(d){const x=parseISO(d);return x.toLocaleDateString("pt-BR",{day:"2-
 function monthsLeft(m){return Math.max(1,monthsBetween(ym(today()),m)+1)}
 
 // ---------- modelo ----------
-function defaultCasal(){return {nomes:{a:"Edu",b:"Pandora",u:0},div:{a:50,u:0},lanc:[],metas:[],del:{}}}
+function defaultCasal(){return {nomes:{a:"Edu",b:"Pandora",u:0},div:{a:null,u:0,v:2},lanc:[],metas:[],del:{}}}
 function migrateCaixas(f){
-  if(!f.casal)f.casal=defaultCasal();const c=f.casal;if(!c.nomes)c.nomes={a:"Edu",b:"Pandora",u:0};if(!c.div)c.div={a:50,u:0};c.lanc=c.lanc||[];c.metas=c.metas||[];c.del=c.del||{};
+  if(!f.casal)f.casal=defaultCasal();const c=f.casal;if(!c.nomes)c.nomes={a:"Edu",b:"Pandora",u:0};if(!c.div)c.div={a:null,u:0,v:2};c.lanc=c.lanc||[];c.metas=c.metas||[];c.del=c.del||{};
+  // divisão livre por padrão (a: null); uma divisão escolhida depois desta versão (v:2) é respeitada
+  if(!c.div.v)c.div={a:null,u:Date.now(),v:2};
   if(!f.reserva)f.reserva={meses:6,custo:null,prazo:null,movs:[]};
   if(!f.comp)f.comp={itens:[],movs:[]};
   f.metas.forEach(m=>{if(!m.tipo)m.tipo="Outro"});
@@ -2188,15 +2190,15 @@ function renderFinCasal(){
   const el=document.getElementById("tab-fin-casal");if(!el)return;const c=CS(),eu=casalEu(),m=finMonth;
   if(!eu||csSetup){el.innerHTML=`<div class="panel stack" style="max-width:640px">${icon("casal")}<h2>Caixa do casal</h2><p class="muted" style="margin:0">Um caixa só de vocês dois: cada um lança o que colocou e o que gastou, vocês acompanham quanto cada um contribuiu e juntam para as metas do casal.</p>
     <form class="qform" id="cssetup"><label for="csna">Pessoa 1<input type="text" id="csna" value="${esc(c.nomes.a)}" required></label><label for="csnb">Pessoa 2<input type="text" id="csnb" value="${esc(c.nomes.b)}" required></label>
-    <label for="csdiv">Divisão combinada<select id="csdiv">${[50,60,70,40,30].map(p=>`<option value="${p}" ${c.div.a===p?"selected":""}>${p}% / ${100-p}%</option>`).join("")}</select></label>
+    <label for="csdiv">Divisão entre vocês<select id="csdiv"><option value="" ${c.div.a==null?"selected":""}>Livre, sem divisão</option>${[50,60,70,40,30].map(p=>`<option value="${p}" ${c.div.a===p?"selected":""}>${p}% / ${100-p}%</option>`).join("")}</select></label>
     <fieldset class="seg"><legend>Quem usa este aparelho?</legend><label><input type="radio" name="cseu" value="a" ${eu!=="b"?"checked":""}> Pessoa 1</label><label><input type="radio" name="cseu" value="b" ${eu==="b"?"checked":""}> Pessoa 2</label></fieldset>
     <button class="btn accent" type="submit">${eu?"Salvar":"Começar"}</button>${eu?'<button class="btn ghost" type="button" data-cscancel>Cancelar</button>':""}</form>
-    <p class="hint">A divisão diz quanto cada um deve colocar no caixa. Vocês podem mudar depois.</p></div>`;return}
-  const who=csWho||eu,saldo=casalSaldo(),r=casalMes(m),divA=c.div.a/100;
+    <p class="hint">Livre: o app só mostra quanto cada um colocou, sem dizer quanto cada um deve. Se quiserem combinar uma divisão, escolham depois.</p></div>`;return}
+  const who=csWho||eu,saldo=casalSaldo(),r=casalMes(m),divA=c.div.a==null?null:c.div.a/100;
   const metas=c.metas.map(mt=>({mt,p:metaInfo(mt,cMetaSaved(mt),cMetaMes(mt,ym(today())))}));
   const naMeta=metas.reduce((a,x)=>a+(x.mt.modo==="mensal"?0:Math.max(0,x.p.saved)),0);
   // acerto pela divisão combinada
-  let acerto="";if(r.tot>0){const ia=r.tot*divA,da=r.a.tot-ia;if(Math.abs(da)<1)acerto=`<span class="status st-ok">Dentro da divisão de ${c.div.a}/${100-c.div.a}</span>`;
+  let acerto="";if(divA!=null&&r.tot>0){const ia=r.tot*divA,da=r.a.tot-ia;if(Math.abs(da)<1)acerto=`<span class="status st-ok">Dentro da divisão de ${c.div.a}/${100-c.div.a}</span>`;
     else{const lead=da>0?"a":"b",oth=lead==="a"?"b":"a",sh=lead==="a"?divA:1-divA,need=r[lead].tot/sh-r.tot;acerto=`<span class="status st-warn">${esc(cn(oth))} coloca ${money(need)} para ficar ${c.div.a}/${100-c.div.a}</span>`}}
   const pa=r.tot?r.a.tot/r.tot*100:50;
   const head=`<div class="cxhero panel">
@@ -2230,7 +2232,7 @@ function renderFinCasal(){
       <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><span class="tag">${esc(mt.tipo)}</span><h3 style="margin:6px 0 2px">${esc(mt.nome)}</h3><span class="muted" style="font-size:.82rem">${META_MODOS[mt.modo]||""}</span></div><span class="status ${p.st[0]}">${p.st[1]}</span></div>
       <div class="bar ${p.done||p.ok?"ok":""}"><i style="width:${p.pct}%"></i></div>
       <div class="row" style="justify-content:space-between;font-size:.88rem"><span>${p.label}</span>${p.sug>0.5?`<span class="muted">${mt.modo==="mensal"?"":"guardar "}${money(p.sug)}${mt.modo==="prazo"?"/mês":""}</span>`:""}</div>
-      ${p.sug>0.5?`<span class="muted" style="font-size:.8rem">Pela divisão: ${esc(cn("a"))} ${money(p.sug*divA)} · ${esc(cn("b"))} ${money(p.sug*(1-divA))}</span>`:""}
+      ${p.sug>0.5&&divA!=null?`<span class="muted" style="font-size:.8rem">Pela divisão: ${esc(cn("a"))} ${money(p.sug*divA)} · ${esc(cn("b"))} ${money(p.sug*(1-divA))}</span>`:""}
       <div class="row" style="gap:6px"><button class="btn accent small" data-csmdep="${mt.id}">Guardar</button><button class="btn ghost small" data-csmedit="${mt.id}">Editar</button><button class="btn ghost small" data-csmdel="${mt.id}">${csMetaDel===mt.id?"Confirmar":"Excluir"}</button></div></div>`).join("")}</div>`:(csMetaEdit===null?`<div class="empty">Nenhuma meta do casal. Viagem, casa, casamento, reserva a dois: escolha o tipo e como querem juntar.</div>`:"");
   const metasCard=`<div class="panel stack"><div class="section-title"><h2>Metas do casal</h2>${csMetaEdit===null?'<button class="btn small" data-csmnew>Nova meta</button>':""}</div>${mform}${mcards}</div>`;
   const L=c.lanc.filter(x=>ym(x.date)===m).sort((a,b)=>b.date.localeCompare(a.date)||(b.u||0)-(a.u||0));
@@ -2241,7 +2243,8 @@ function renderFinCasal(){
   const share=`<div class="panel stack"><div class="section-title"><h3>Cada um no seu celular</h3>${sy?`<span class="status ${sy.err?"st-warn":sy.ok?"st-ok":"st-info"}">${sy.err?"Atenção":sy.ok?"Compartilhado":"Conectando…"}</span>`:""}</div>
     ${sy?`${sy.err?`<p class="err" style="margin:0">${esc(sy.err)}</p>`:""}<p class="muted" style="margin:0">Este caixa fica no Meu Espaço do Claude e é o mesmo para as pessoas com quem você compartilhar. Para ${outro} lançar do celular, use o botão <b>Compartilhar</b> deste Meu Espaço e convide ${outro} com permissão para participar. Estudos e finanças pessoais continuam separados para cada um.</p>`:
     `<p class="muted" style="margin:0">No app instalado, o caixa fica só neste aparelho. Para cada um lançar do próprio celular, usem o Meu Espaço pelo Claude: lá o caixa do casal é compartilhado.</p>`}</div>`;
-  el.innerHTML=head+`<div class="grid g-hero" style="margin-top:18px"><div class="stack" style="gap:18px">${form}${lista}</div><div class="stack" style="gap:18px">${metasCard}${share}</div></div>`;
+  // metas logo abaixo do saldo: é o que vocês acompanham ao abrir a aba
+  el.innerHTML=head+`<div style="margin-top:18px">${metasCard}</div><div class="grid g-hero" style="margin-top:18px"><div class="stack" style="gap:18px">${form}${lista}</div><div class="stack" style="gap:18px">${share}</div></div>`;
 }
 
 // ---------- Reserva ----------
@@ -2282,7 +2285,13 @@ function renderFinComp(){
       <div class="bar ${pct>=99.9?"ok":""}"><i style="width:${pct}%"></i></div>
       <div class="row" style="justify-content:space-between;font-size:.85rem"><span class="muted">${pct>=99.9?"Dinheiro já separado":`${money(cob)} separado · guarde ${money(mes)}/mês`}</span><span class="row" style="gap:4px">${cpPay===it.id?`<button class="btn accent small" data-cppayok="${it.id}">Confirmar pagamento</button><button class="btn ghost small" data-cppay="">Cancelar</button>`:`<button class="btn small" data-cppay="${it.id}">Paguei</button><button class="btn ghost small" data-cpedit="${it.id}">Editar</button><button class="btn ghost small" data-cpdel="${it.id}">${cpDel===it.id?"Confirmar":"Excluir"}</button>`}</span></div>
       ${cpPay===it.id?`<span class="muted" style="font-size:.82rem">Sai ${money(it.valor)} do caixa${it.rec==="anual"?" e o próximo vencimento passa para "+dmy(ymAdd(ym(it.venc),12)+it.venc.slice(7))+"/"+String(+it.venc.slice(2,4)+1):""}.</span>`:""}</div>`}).join("")}</div>`:
-    `<div class="empty">Cadastre as despesas que não vêm todo mês: IPVA, IPTU, seguro, matrícula, presentes de fim de ano. O app diz quanto separar por mês para pagar sem aperto.</div>`}</div>`;
+    (C.itens.length?`<div class="empty">Nada em aberto: todos os compromissos estão pagos.</div>`:`<div class="empty">Cadastre as despesas que não vêm todo mês: IPVA, IPTU, seguro, matrícula, presentes de fim de ano. O app diz quanto separar por mês para pagar sem aperto.</div>`)}
+    ${C.itens.filter(x=>x.pago).map(it=>`<div class="compit pago"><div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><div class="sinfo"><b>${esc(it.nome)}</b><span class="muted">venceu ${dmy(it.venc)}/${it.venc.slice(2,4)} · ${esc(it.cat)} · uma vez</span></div><div style="text-align:right"><b class="mono">${money(it.valor)}</b><br><span class="status st-ok">Pago em ${dmy(it.pago)}</span></div></div><div class="row" style="justify-content:flex-end"><button class="btn ghost small" data-cpdel="${it.id}">${cpDel===it.id?"Confirmar":"Excluir"}</button></div></div>`).join("")}</div>`;
+  // só as saídas: cada pagamento feito pelo botão "Paguei", todos, do mais recente ao mais antigo
+  const pgs=C.movs.filter(x=>x.valor<0&&x.compId).sort((a,b)=>b.date.localeCompare(a.date)),ano=String(today().getFullYear());
+  const totAno=pgs.filter(x=>x.date.startsWith(ano)).reduce((a,x)=>a-x.valor,0);
+  const saidas=`<div class="panel stack"><div class="section-title"><h2>Pagamentos feitos</h2><span class="muted" style="font-size:.85rem">${pgs.length?`${money(totAno)} pagos em ${ano}`:""}</span></div>
+    ${pgs.length?`<div class="stack" style="gap:0">${pgs.map(x=>{const it=C.itens.find(i=>i.id===x.compId);return `<div class="srow"><div class="sinfo"><b>${esc(it?it.nome:(x.desc||"").replace(/^Pago: /,""))}</b><span class="muted">${dmy(x.date)}/${x.date.slice(2,4)}${it?" · "+esc(it.cat):""}</span></div><span class="sval mono">− ${money(-x.valor)}</span></div>`}).join("")}</div>`:`<div class="empty">Nenhum compromisso pago ainda. Ao tocar em "Paguei", o pagamento aparece aqui.</div>`}</div>`;
   const used=new Set(C.itens.map(x=>x.nome));const sug=COMP_SUG.filter(([n])=>!used.has(n));
   const form=`<div class="panel stack"><h2>${e?"Editar compromisso":"Novo compromisso"}</h2>
     ${!e&&sug.length?`<div class="chips">${sug.slice(0,6).map(([n,c])=>`<button type="button" class="catchip" data-cpsug="${esc(n)}|${esc(c)}">+ ${esc(n)}</button>`).join("")}</div>`:""}
@@ -2298,8 +2307,8 @@ function renderFinComp(){
     <label for="cpdd">Data<input type="date" id="cpdd" value="${iso(today())}"></label>
     <button class="btn accent" type="submit" data-cpdir="1">Guardar</button><button class="btn ghost" type="submit" data-cpdir="-1">Retirar</button><span class="err" id="cpderr"></span></form>
     <p class="hint">O dinheiro do caixa cobre primeiro o compromisso que vence antes.</p>
-    ${C.movs.length?`<details><summary style="cursor:pointer;font-weight:600">Histórico (${C.movs.length})</summary><div class="stack" style="gap:0;margin-top:8px">${[...C.movs].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,40).map(x=>`<div class="srow"><div class="sinfo"><b>${esc(x.desc||(x.valor>0?"Guardado":"Retirada"))}</b><span class="muted">${dmy(x.date)}/${x.date.slice(2,4)}</span></div><span class="sval mono" style="color:${x.valor<0?"var(--bad)":"var(--ok)"}">${x.valor<0?"−":"+"} ${money(Math.abs(x.valor))}</span><button class="btn ghost small" data-cpmdel="${x.id}">Apagar</button></div>`).join("")}</div></details>`:""}</div>`;
-  el.innerHTML=stat+`<div class="grid g-hero"><div class="stack" style="gap:18px">${lista}</div><div class="stack" style="gap:18px">${dep}${form}</div></div>`;
+    ${C.movs.some(x=>!x.compId)?`<details><summary style="cursor:pointer;font-weight:600">Guardado e retirado (${C.movs.filter(x=>!x.compId).length})</summary><div class="stack" style="gap:0;margin-top:8px">${C.movs.filter(x=>!x.compId).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,40).map(x=>`<div class="srow"><div class="sinfo"><b>${esc(x.desc||(x.valor>0?"Guardado":"Retirada"))}</b><span class="muted">${dmy(x.date)}/${x.date.slice(2,4)}</span></div><span class="sval mono" style="color:${x.valor<0?"var(--bad)":"var(--ok)"}">${x.valor<0?"−":"+"} ${money(Math.abs(x.valor))}</span><button class="btn ghost small" data-cpmdel="${x.id}">Apagar</button></div>`).join("")}</div></details>`:""}</div>`;
+  el.innerHTML=stat+`<div class="grid g-hero"><div class="stack" style="gap:18px">${lista}${saidas}</div><div class="stack" style="gap:18px">${dep}${form}</div></div>`;
 }
 
 // ---------- Visão geral repaginada ----------
@@ -2312,8 +2321,9 @@ function renderFinGeral(){
   const plano=[];
   if(I.rows.length)plano.push({k:"comp",tab:"fin-comp",n:"Caixa dos compromissos",alvo:I.sug,feito:I.mes});
   if(R.alvo&&R.rest>0)plano.push({k:"reserva",tab:"fin-reserva",n:"Reserva de emergência",alvo:F().reserva.prazo?R.sug:0,feito:R.mes,livre:!F().reserva.prazo});
-  if(cs.metas.length||cs.lanc.length){const tot=cs.metas.reduce((a,mt)=>a+metaInfo(mt,cMetaSaved(mt),cMetaMes(mt,cur)).sug,0),sh=eu==="b"?1-cs.div.a/100:cs.div.a/100;
-    plano.push({k:"casal",tab:"fin-casal",n:"Caixa do casal (sua parte)",alvo:tot*sh,feito:cm[eu].tot})}
+  if(cs.metas.length||cs.lanc.length){const tot=cs.metas.reduce((a,mt)=>a+metaInfo(mt,cMetaSaved(mt),cMetaMes(mt,cur)).sug,0);
+    if(cs.div.a==null)plano.push({k:"casal",tab:"fin-casal",n:"Metas do casal (os dois)",alvo:tot,feito:cm.tot});
+    else{const sh=eu==="b"?1-cs.div.a/100:cs.div.a/100;plano.push({k:"casal",tab:"fin-casal",n:"Caixa do casal (sua parte)",alvo:tot*sh,feito:cm[eu].tot})}}
   metas.filter(x=>!x.p.done).forEach(({mt,p})=>plano.push({k:"metas",tab:"fin-metas",n:"Meta: "+mt.nome,alvo:p.sug,feito:p.thisMonth}));
   const falta=plano.reduce((a,x)=>a+Math.max(0,x.alvo-x.feito),0);
   const stat=`<div class="statrow">
@@ -2350,8 +2360,8 @@ function renderFinGeral(){
 // ---------- eventos ----------
 document.addEventListener("submit",e=>{
   const fm=e.target;if(!S.fin)return;const f=S.fin,g=id=>document.getElementById(id),now=Date.now();
-  if(fm.id==="cssetup"){e.preventDefault();const c=CS(),a=g("csna").value.trim(),b=g("csnb").value.trim(),dv=+g("csdiv").value,eu=(fm.querySelector("[name=cseu]:checked")||{}).value||"a";
-    if(a!==c.nomes.a||b!==c.nomes.b)c.nomes={a:a||"Pessoa 1",b:b||"Pessoa 2",u:now};if(dv!==c.div.a)c.div={a:dv,u:now};setCasalEu(eu);csSetup=false;csWho="";casalSave();renderFin();return}
+  if(fm.id==="cssetup"){e.preventDefault();const c=CS(),a=g("csna").value.trim(),b=g("csnb").value.trim(),dv=g("csdiv").value===""?null:+g("csdiv").value,eu=(fm.querySelector("[name=cseu]:checked")||{}).value||"a";
+    if(a!==c.nomes.a||b!==c.nomes.b)c.nomes={a:a||"Pessoa 1",b:b||"Pessoa 2",u:now};if(dv!==c.div.a)c.div={a:dv,u:now,v:2};setCasalEu(eu);csSetup=false;csWho="";casalSave();renderFin();return}
   if(fm.id==="csform"){e.preventDefault();const c=CS(),v=parseMoney(g("csv").value);if(!(v>0)){g("cserr").textContent="Informe um valor maior que zero.";return}
     const old=csEdit?c.lanc.find(x=>x.id===csEdit):null,tipo=old?old.tipo:csTipo;
     const it={id:old?old.id:uid(),u:now,quem:old?(csWho||old.quem):(csWho||casalEu()||"a"),tipo,valor:v,date:g("csd").value||iso(today()),desc:g("csdesc").value.trim()};
