@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desafio relâmpago</title>
+<meta name="claude:search" content="Jogo de desafios rápidos em português: dez rodadas de contas, cores trocadas, sequências, memória, contagem e intruso, cada uma contra o relógio. Há o desafio do dia, igual para todo mundo, e o modo treino. Visual de fliperama laranja com tela escura, placar, sequência de acertos e botão para copiar o resultado.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ff6a3d,#2a0f08);--box:light-dark(#1a1320,#120c16);--scr:#0f0b13;--ink:#fff7ef;--mut:#b9a9c4;--acc:#ffd23f;--ok:#3fe0a0;--bad:#ff4d6d;--key:#2a2032}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Onest,system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:grid;place-items:start center;padding:20px 14px 40px}
+main{width:100%;max-width:620px}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px;color:light-dark(#1a1320,#fff7ef)}
+h1{font-size:clamp(32px,8vw,48px);line-height:1.05;margin:0;font-weight:800}
+header p{margin:0;font-weight:600;opacity:.85}
+.box{background:var(--box);border-radius:28px;padding:16px;box-shadow:0 10px 0 light-dark(#b8401f,#000),0 24px 40px #0005}
+.scr{background:var(--scr);border-radius:18px;padding:20px;min-height:360px;display:flex;flex-direction:column;gap:14px;border:3px solid #2e2238}
+.hud{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:15px;color:var(--mut)}
+.hud b{color:var(--acc);font-size:20px}
+.bar{height:10px;background:#2a2032;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);width:100%}
+.ask{color:var(--mut);font-weight:600;margin:0}
+.big{font-size:clamp(34px,10vw,56px);font-weight:800;line-height:1.1;text-align:center;margin:8px 0;letter-spacing:.02em;overflow-wrap:anywhere}
+.ops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:auto}
+button{font:inherit;font-weight:800;border:0;border-radius:16px;min-height:56px;cursor:pointer;color:var(--ink);background:var(--key);box-shadow:0 5px 0 #000;transition:transform .06s}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #000}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.ops button{font-size:22px;padding:8px}
+.ops button small{display:block;font-size:12px;color:var(--mut);font-weight:600}
+.ops .ok{background:var(--ok);color:#06231a}.ops .bad{background:var(--bad)}
+.go{background:var(--acc);color:#1a1320;font-size:19px;padding:0 22px}
+.alt{background:var(--key)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row button{flex:1 1 180px}
+.title{font-size:28px;font-weight:800;margin:0;line-height:1.1}
+.list{display:grid;gap:6px;margin:0;padding:0;list-style:none;color:var(--mut)}
+.list li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #2a2032;padding:6px 0}
+.list b{color:var(--ink)}
+.score{font-size:64px;font-weight:800;color:var(--acc);line-height:1;text-align:center;margin:6px 0}
+.dots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.dots i{height:12px;border-radius:4px;background:#2a2032}.dots .y{background:var(--ok)}.dots .n{background:var(--bad)}
+svg{display:block;margin:0 auto;max-width:100%}
+.msg{min-height:1.5em;text-align:center;font-weight:700;color:var(--acc);margin:0}
+.keys{font-size:13px;color:var(--mut);text-align:center;margin:0}
+textarea{width:100%;font:16px Onest,sans-serif;background:#1a1320;color:var(--ink);border:1px solid #2e2238;border-radius:10px;padding:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Desafio relâmpago</h1><p id="dia"></p></header>
+<div class="box"><section class="scr" id="tela" aria-live="polite"><p class="ask">Carregando…</p></section></div>
+</main>
+<script>
+{
+const T=10, ROUNDS=10, KEY="desafio-relampago-v1";
+const $=s=>document.querySelector(s), tela=$("#tela");
+const hoje=(()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")})();
+const hojeBR=hoje.split("-").reverse().join("/");
+$("#dia").textContent="Desafio de "+hojeBR;
+
+// gerador previsível: o desafio do dia é igual para todo mundo
+function rng(seed){let h=1779033703^seed.length;for(const c of seed){h=Math.imul(h^c.charCodeAt(0),3432918353);h=h<<13|h>>>19}
+  let a=h>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let R=Math.random;
+const ri=(a,b)=>a+Math.floor(R()*(b-a+1)), pick=a=>a[Math.floor(R()*a.length)];
+const mix=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// monta 4 opções sem repetir, com a certa em posição sorteada
+function opts(certa,errs){const s=new Set([String(certa)]);for(const e of errs){if(s.size>=4)break;s.add(String(e))}
+  let k=1;while(s.size<4)s.add(String(Number(certa)+k++*7));const o=mix([...s]);return{o,a:o.indexOf(String(certa))}}
+
+const CORES=[["Vermelho","#ff4d6d"],["Azul","#4da3ff"],["Verde","#3fe0a0"],["Amarelo","#ffd23f"],["Roxo","#b57bff"],["Laranja","#ff8a3d"]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const TIPOS={
+  conta(){const op=pick(["+","−","×"]);let a,b,r;
+    if(op==="×"){a=ri(3,12);b=ri(3,12);r=a*b}else if(op==="+"){a=ri(12,89);b=ri(12,89);r=a+b}else{a=ri(40,99);b=ri(11,a-5);r=a-b}
+    return{nome:"Conta",ask:"Quanto dá?",big:`${a} ${op} ${b}`,...opts(r,[r+1,r-1,r+10,r-10,r+2])}},
+  cor(){const [p]=pick(CORES);let c;do c=pick(CORES);while(c[0]===p);
+    const o=mix([c[0],p,...mix(CORES.map(x=>x[0]).filter(x=>x!==p&&x!==c[0])).slice(0,2)]);
+    return{nome:"Cor trocada",ask:"Qual é a COR da letra (não a palavra)?",html:`<p class="big" style="color:${c[1]}">${p.toUpperCase()}</p>`,o,a:o.indexOf(c[0])}},
+  seq(){const t=ri(0,2);let s,n;
+    if(t===0){const a=ri(1,20),d=ri(3,12);s=[0,1,2,3].map(i=>a+d*i);n=a+d*4}
+    else if(t===1){const a=ri(1,4),q=ri(2,3);s=[0,1,2,3].map(i=>a*q**i);n=a*q**4}
+    else{let x=ri(1,5),y=ri(1,6);s=[x,y];while(s.length<5)s.push(s.at(-1)+s.at(-2));n=s.pop()}
+    return{nome:"Sequência",ask:"Qual vem a seguir?",big:s.join(", ")+", ?",...opts(n,[n+1,n-1,n+2,n-2,n+3])}},
+  maior(){const v=[];while(v.length<4){const a=ri(2,15),b=ri(2,15),e=pick([`${a}×${b}`,`${a*b+ri(-9,9)}`]);const val=eval0(e);if(!v.some(x=>x.v===val))v.push({e,v:val})}
+    const m=Math.max(...v.map(x=>x.v));return{nome:"O maior",ask:"Toque no MAIOR valor",big:"",o:v.map(x=>x.e),a:v.findIndex(x=>x.v===m)}},
+  intruso(){const base=Array.from({length:4},()=>pick("bdpqmnwuEF3869".split(""))).join("");let dif;
+    do{const i=ri(0,3),ch=pick("bdpqmnwuEF3869".split(""));dif=base.slice(0,i)+ch+base.slice(i+1)}while(dif===base);
+    const o=mix([base,base,base,dif]);return{nome:"Intruso",ask:"Qual é diferente das outras?",big:"",o,a:o.indexOf(dif),dup:true}},
+  memoria(){const n=String(ri(10000,99999));const e=new Set();while(e.size<5){const i=ri(0,4),d=String((+n[i]+ri(1,9))%10);e.add(n.slice(0,i)+d+n.slice(i+1))}
+    return{nome:"Memória",ask:"Grave o número…",big:n,flash:1600,ask2:"Qual era o número?",...opts(n,[...e])}},
+  conte(){const k=ri(6,14);const pts=[];while(pts.length<k){const x=ri(14,226),y=ri(14,126);if(pts.every(p=>(p[0]-x)**2+(p[1]-y)**2>500))pts.push([x,y])}
+    return{nome:"Contagem",ask:"Quantos pontos?",html:`<svg viewBox="0 0 240 140" width="240" height="140">${pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="9" fill="#ffd23f"/>`).join("")}</svg>`,flash:1400,ask2:"Quantos pontos havia?",...opts(k,[k+1,k-1,k+2,k-2])}}
+};
+function eval0(e){const m=e.split("×");return m.length>1?m[0]*m[1]:+e}
+
+function carregar(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
+function salvar(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}
+
+let jogo=null, timer=0;
+function novo(modo){R=modo==="dia"?rng("desafio-"+hoje):Math.random;
+  const nomes=Object.keys(TIPOS);const ordem=mix(nomes.concat(mix(nomes).slice(0,ROUNDS-nomes.length)));
+  jogo={modo,i:0,pts:0,serie:0,melhorSerie:0,res:[],qs:ordem.map(t=>TIPOS[t]())};R=Math.random;rodada()}
+
+function rodada(){clearInterval(timer);const q=jogo.qs[jogo.i];q.ok=false;
+  const hud=`<div class="hud"><span>Rodada <b>${jogo.i+1}</b>/${ROUNDS}</span><span>Série <b>${jogo.serie}</b></span><span>Pontos <b>${jogo.pts}</b></span></div><div class="bar"><i id="t"></i></div>`;
+  const corpo=q.html||(q.big?`<p class="big">${esc(q.big)}</p>`:"");
+  const botoes=`<div class="ops">${q.o.map((x,k)=>`<button data-k="${k}" ${q.flash?"disabled":""}>${esc(x)}<small>${k+1}</small></button>`).join("")}</div>`;
+  tela.innerHTML=`${hud}<p class="ask" id="ask">${esc(q.nome)} · ${esc(q.ask)}</p><div id="corpo">${corpo}</div><p class="msg" id="msg"></p>${botoes}`;
+  tela.querySelectorAll(".ops button").forEach(b=>b.onclick=()=>responder(+b.dataset.k));
+  if(q.flash){q.trava=true;setTimeout(()=>{if(jogo.qs[jogo.i]!==q)return;q.trava=false;$("#corpo").innerHTML=`<p class="big">?</p>`;$("#ask").textContent=q.nome+" · "+q.ask2;tela.querySelectorAll(".ops button").forEach(b=>b.disabled=false);relogio()},q.flash)}
+  else relogio()}
+
+function relogio(){const ini=performance.now();jogo.ini=ini;const bar=$("#t");
+  timer=setInterval(()=>{const r=Math.max(0,1-(performance.now()-ini)/(T*1000));bar.style.width=r*100+"%";if(r<=0)responder(-1)},50)}
+
+function responder(k){const q=jogo.qs[jogo.i];if(q.trava||q.feito)return;q.feito=true;clearInterval(timer);
+  const resto=Math.max(0,T-(performance.now()-jogo.ini)/1000);const ok=k===q.a;
+  const bs=tela.querySelectorAll(".ops button");bs.forEach(b=>b.disabled=true);bs[q.a].classList.add("ok");if(k>=0&&!ok)bs[k].classList.add("bad");
+  let ganho=0;if(ok){jogo.serie++;jogo.melhorSerie=Math.max(jogo.melhorSerie,jogo.serie);ganho=Math.round((100+resto*20)*(1+Math.min(jogo.serie-1,4)*0.25))}else jogo.serie=0;
+  jogo.pts+=ganho;jogo.res.push(ok);
+  $("#msg").textContent=ok?`+${ganho}${jogo.serie>1?" · série x"+jogo.serie:""}`:(k<0?"Tempo esgotado":"Errou");
+  setTimeout(()=>{jogo.i++;jogo.i<ROUNDS?rodada():fim()},ok?650:1100)}
+
+function fim(){const d=carregar(),acertos=jogo.res.filter(Boolean).length;let recorde=false;
+  if(jogo.modo==="dia"){d.dias=d.dias||{};const ant=d.dias[hoje];if(!ant||jogo.pts>ant.pts){d.dias[hoje]={pts:jogo.pts,ac:acertos};recorde=!!ant}}
+  if(jogo.pts>(d.melhor||0)){d.melhor=jogo.pts;recorde=true}
+  d.partidas=(d.partidas||0)+1;salvar(d);
+  const texto=`Desafio relâmpago ${jogo.modo==="dia"?hojeBR:"(treino)"}\n${jogo.pts} pontos · ${acertos}/${ROUNDS} acertos · série ${jogo.melhorSerie}\n${jogo.res.map(x=>x?"■":"□").join("")}`;
+  tela.innerHTML=`<p class="ask">${jogo.modo==="dia"?"Desafio do dia":"Treino"} concluído${recorde?" · novo recorde!":""}</p>
+  <p class="score">${jogo.pts}</p><p class="msg">${acertos} de ${ROUNDS} acertos · melhor série ${jogo.melhorSerie}</p>
+  <div class="dots">${jogo.res.map(x=>`<i class="${x?"y":"n"}"></i>`).join("")}</div>
+  <textarea id="txt" rows="3" readonly aria-label="Resultado para compartilhar">${esc(texto)}</textarea>
+  <div class="row"><button class="go" id="cp">Copiar resultado</button><button class="alt" id="volta">Voltar ao início</button></div>`;
+  $("#cp").onclick=async()=>{const t=$("#txt");try{await Promise.race([navigator.clipboard.writeText(texto),new Promise((_,n)=>setTimeout(n,1500))]);$("#cp").textContent="Copiado!"}catch(e){t.select();$("#cp").textContent="Selecionado: copie com Ctrl+C"}};
+  $("#volta").onclick=inicio;$("#cp").focus()}
+
+function inicio(){clearInterval(timer);jogo=null;const d=carregar(),h=d.dias&&d.dias[hoje];
+  tela.innerHTML=`<p class="title">10 desafios. 10 segundos cada.</p>
+  <ul class="list"><li>Contas, cores trocadas, sequências <span>pense rápido</span></li><li>Memória e contagem <span>a imagem some</span></li><li>Acertos seguidos <span>multiplicam até 2×</span></li></ul>
+  <ul class="list"><li>Hoje <b>${h?h.pts+" pts · "+h.ac+"/10":"ainda não jogou"}</b></li><li>Recorde <b>${d.melhor||0} pts</b></li><li>Partidas <b>${d.partidas||0}</b></li></ul>
+  <p class="keys">O desafio do dia é o mesmo para todo mundo: jogue e compare com os amigos. Teclas 1 a 4 também respondem.</p>
+  <div class="row" style="margin-top:auto"><button class="go" id="dia1">Desafio do dia</button><button class="alt" id="treino">Treino livre</button></div>`;
+  $("#dia1").onclick=()=>novo("dia");$("#treino").onclick=()=>novo("treino");$("#dia1").focus()}
+
+addEventListener("keydown",e=>{if(!jogo||jogo.i>=ROUNDS)return;const n=+e.key;if(n>=1&&n<=4){const b=tela.querySelectorAll(".ops button")[n-1];if(b&&!b.disabled)responder(n-1)}});
+inicio();
+}
+</script>
+</body>
+</html>
